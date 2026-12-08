@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { DocParagraph, DocRunStyle, DocSegment, ParsedDocument } from '../types';
+import { DocParagraph, DocRunStyle, DocSegment, ParsedDocument } from '../../types';
 import {
   childElements,
   findDirectChild,

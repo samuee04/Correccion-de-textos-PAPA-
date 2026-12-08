@@ -9,7 +9,7 @@ import {
   StopwordsState,
   toggleStopwordCategory,
   toggleWordInCategory,
-} from '../nlp/stopwordsEs';
+} from '../core/nlp/stopwordsEs';
 
 interface StopwordsModalProps {
   state: StopwordsState;

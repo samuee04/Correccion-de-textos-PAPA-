@@ -9,23 +9,23 @@ import {
 import {
   loadBrowserSpanishLemmatizer,
   SpanishLemmatizer,
-} from './nlp/lemmatizerEs';
-import { analyzeDocumentRepetitions } from './nlp/repetitionEngine';
+} from './core/nlp/lemmatizerEs';
+import { analyzeDocumentRepetitions } from './core/nlp/repetitionEngine';
 import {
   buildActiveStopwordsSet,
   clearAllStopwordsState,
   loadStopwordsState,
   saveStopwordsState,
   StopwordsState,
-} from './nlp/stopwordsEs';
-import { applyWordEditToDocx } from './docx/docxEditor';
-import { parseDocxBytes } from './docx/docxParser';
+} from './core/nlp/stopwordsEs';
+import { applyWordEditToDocx } from './core/docx/docxEditor';
+import { parseDocxBytes } from './core/docx/docxParser';
 import {
   buildRevisedFileName,
   downloadUint8ArrayAsFile,
   exportAnnotatedDocx,
-} from './docx/docxExporter';
-import { createSampleSpanishDocxBytes } from './sample/sampleDocx';
+} from './core/docx/docxExporter';
+import { createSampleSpanishDocxBytes } from './core/samples/sampleDocx';
 import { ControlBar } from './components/ControlBar';
 import { DocumentPreview } from './components/DocumentPreview';
 import { RepetitionSidebar } from './components/RepetitionSidebar';
@@ -452,8 +452,8 @@ export function App() {
             </div>
             <div className="feature-pill">
               <strong>Formato Word intacto</strong>
-              Descarga un nuevo <code>.docx</code> conservando títulos, negritas y cursivas, con
-              colores suaves y comentarios al margen.
+              Descarga un nuevo documento Word conservando títulos, negritas y cursivas, con
+              colores visibles y comentarios al margen.
             </div>
           </div>
         </main>

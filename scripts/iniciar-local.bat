@@ -1,6 +1,6 @@
 @echo off
 title Detector de Repeticiones para Word (.docx)
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 where node >nul 2>nul
 if %errorlevel% neq 0 (

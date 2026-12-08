@@ -12,7 +12,7 @@ import {
   STOPWORDS_STORAGE_KEY,
   toggleStopwordCategory,
   toggleWordInCategory,
-} from '../stopwordsEs';
+} from '../../src/core/nlp/stopwordsEs';
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const store = new Map<string, string>(Object.entries(initial));

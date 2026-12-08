@@ -5,7 +5,7 @@ import {
   PALETTE,
   ParsedDocument,
   RepetitionGroup,
-} from '../types';
+} from '../../types';
 import { collectParagraphLeaves, ParagraphTextLeaf } from './docxParser';
 import {
   childElements,

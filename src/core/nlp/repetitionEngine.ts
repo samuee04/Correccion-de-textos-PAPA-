@@ -5,7 +5,7 @@ import {
   Occurrence,
   PALETTE,
   RepetitionGroup,
-} from '../types';
+} from '../../types';
 import { SpanishLemmatizer } from './lemmatizerEs';
 
 export interface TokenizedWord {

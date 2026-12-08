@@ -187,9 +187,14 @@ export async function decompressGzipBytes(bytes: Uint8Array): Promise<string> {
 }
 
 export async function loadBrowserSpanishLemmatizer(
-  url = '/data/lemmas-es.bin'
+  url?: string
 ): Promise<SpanishLemmatizer> {
-  const response = await fetch(url);
+  const base =
+    typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+      ? import.meta.env.BASE_URL
+      : './';
+  const resolvedUrl = url ?? `${base.endsWith('/') ? base : `${base}/`}data/lemmas-es.bin`;
+  const response = await fetch(resolvedUrl);
   if (!response.ok) {
     throw new Error(`No se pudo cargar el diccionario español (${response.status}).`);
   }

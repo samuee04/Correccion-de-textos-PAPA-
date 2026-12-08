@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createLemmatizerFromText, SpanishLemmatizer } from '../lemmatizerEs';
+import { createLemmatizerFromText, SpanishLemmatizer } from '../../src/core/nlp/lemmatizerEs';
 
 let lemmatizer: SpanishLemmatizer;
 

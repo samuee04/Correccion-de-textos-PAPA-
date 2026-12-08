@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AnalysisConfig, DocParagraph, PALETTE } from '../../types';
-import { createLemmatizerFromText, SpanishLemmatizer } from '../lemmatizerEs';
-import { analyzeDocumentRepetitions, splitSpanishSentenceSpans } from '../repetitionEngine';
+import { AnalysisConfig, DocParagraph, PALETTE } from '../../src/types';
+import { createLemmatizerFromText, SpanishLemmatizer } from '../../src/core/nlp/lemmatizerEs';
+import { analyzeDocumentRepetitions, splitSpanishSentenceSpans } from '../../src/core/nlp/repetitionEngine';
 import {
   createAllCatalogStopwordsSet,
   createCategoryStopwordsSet,
-} from '../stopwordsEs';
+} from '../../src/core/nlp/stopwordsEs';
 
 let lemmatizer: SpanishLemmatizer;
 

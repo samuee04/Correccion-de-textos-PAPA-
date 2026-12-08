@@ -4,13 +4,13 @@ import zlib from 'node:zlib';
 import JSZip from 'jszip';
 import { DOMParser as NodeDOMParser, XMLSerializer as NodeXMLSerializer } from '@xmldom/xmldom';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createLemmatizerFromText, SpanishLemmatizer } from '../../nlp/lemmatizerEs';
-import { analyzeDocumentRepetitions } from '../../nlp/repetitionEngine';
-import { createAllCatalogStopwordsSet } from '../../nlp/stopwordsEs';
-import { PALETTE } from '../../types';
-import { applyWordEditToDocx } from '../docxEditor';
-import { exportAnnotatedDocx } from '../docxExporter';
-import { parseDocxBytes } from '../docxParser';
+import { createLemmatizerFromText, SpanishLemmatizer } from '../../src/core/nlp/lemmatizerEs';
+import { analyzeDocumentRepetitions } from '../../src/core/nlp/repetitionEngine';
+import { createAllCatalogStopwordsSet } from '../../src/core/nlp/stopwordsEs';
+import { PALETTE } from '../../src/types';
+import { applyWordEditToDocx } from '../../src/core/docx/docxEditor';
+import { exportAnnotatedDocx } from '../../src/core/docx/docxExporter';
+import { parseDocxBytes } from '../../src/core/docx/docxParser';
 import {
   childElements,
   findDirectChild,
@@ -21,7 +21,7 @@ import {
   parseXml,
   serializeXml,
   setXmlDomAdapter,
-} from '../xmlDom';
+} from '../../src/core/docx/xmlDom';
 
 let lemmatizer: SpanishLemmatizer;
 

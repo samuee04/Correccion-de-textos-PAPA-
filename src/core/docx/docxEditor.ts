@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { ParsedDocument, WordEditRequest } from '../types';
+import { ParsedDocument, WordEditRequest } from '../../types';
 import { collectParagraphLeaves, parseDocxBytes } from './docxParser';
 import {
   childElements,
