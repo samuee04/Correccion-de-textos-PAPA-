@@ -37,6 +37,11 @@ const SKIP_CONTAINER_ELEMENTS = new Set([
   'object',
   'rubyPr',
   'delText',
+  'Fallback',
+  'txbxContent',
+  'oMath',
+  'oMathPara',
+  'p',
 ]);
 
 function isToggleOn(rPr: Element, tagName: string): boolean {

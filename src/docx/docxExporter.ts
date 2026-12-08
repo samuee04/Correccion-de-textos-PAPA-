@@ -81,7 +81,9 @@ function insertInRPrOrder(rPr: Element, newChild: Element): void {
   }
 
   for (const existing of childElements(rPr)) {
-    const existingIdx = RPR_ORDER.indexOf(getLocalName(existing));
+    const rawIdx = RPR_ORDER.indexOf(getLocalName(existing));
+    // Extension elements (e.g. w14:ligatures) sit after standard CT_RPr children
+    const existingIdx = rawIdx === -1 ? Number.POSITIVE_INFINITY : rawIdx;
     if (existingIdx > targetIdx) {
       rPr.insertBefore(newChild, existing);
       return;
@@ -127,8 +129,22 @@ function applyHighlightToRun(
   }
 }
 
+function copyElementAttributes(source: Element, target: Element): void {
+  if (!source.attributes) return;
+  for (let i = 0; i < source.attributes.length; i++) {
+    const attr = source.attributes[i];
+    if (!attr || attr.name === 'xmlns' || attr.name.startsWith('xmlns:')) continue;
+    if (attr.namespaceURI) {
+      target.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+    } else {
+      target.setAttribute(attr.name, attr.value);
+    }
+  }
+}
+
 function cloneRunWithSingleText(doc: Document, sourceRun: Element, text: string): Element {
   const newRun = createWElement(doc, 'r');
+  copyElementAttributes(sourceRun, newRun);
   const sourceRPr = findDirectChild(sourceRun, 'rPr');
   if (sourceRPr) {
     newRun.appendChild(sourceRPr.cloneNode(true));
@@ -206,6 +222,7 @@ function isolateLeafSliceInRun(
   const rPrTemplate = findDirectChild(runEl, 'rPr');
   const makeRunShell = (): Element => {
     const r = createWElement(doc, 'r');
+    copyElementAttributes(runEl, r);
     if (rPrTemplate) r.appendChild(rPrTemplate.cloneNode(true));
     return r;
   };
@@ -241,27 +258,31 @@ function isolateLeafSliceInRun(
 
 interface PendingComment {
   id: number;
+  author: string;
+  initials: string;
   text: string;
 }
 
-function buildCommentText(group: RepetitionGroup, occ: Occurrence): string {
+function buildCommentAuthor(group: RepetitionGroup): string {
   const count = group.occurrences.length;
-  const formsStr = group.uniqueForms.slice(0, 8).join(', ');
-  const extra = group.uniqueForms.length > 8 ? ` (+${group.uniqueForms.length - 8} más)` : '';
-  const paletteColor = PALETTE[group.colorIndex % PALETTE.length];
+  if (group.matchKind === 'root') {
+    return `«${group.key}-» (×${count})`;
+  }
+  return `«${group.displayLabel}» (×${count})`;
+}
 
-  const modeLabel =
-    group.matchKind === 'exact'
-      ? 'Palabra exacta repetida'
-      : group.matchKind === 'lemma'
-        ? 'Lema repetido'
-        : 'Familia léxica repetida';
+function buildCommentInitials(groupOrder: number): string {
+  return `G${groupOrder}`;
+}
 
-  return (
-    `${modeLabel}: «${group.displayLabel}» (${count} veces en ${group.scopeSummary}).\n` +
-    `Aparición: «${occ.surface}» · Color del grupo: ${paletteColor.name}.\n` +
-    `Formas emparejadas: ${formsStr}${extra}.`
-  );
+function buildCommentText(group: RepetitionGroup): string {
+  if (group.uniqueForms.length > 1) {
+    const formsStr = group.uniqueForms.slice(0, 8).join(', ');
+    const extra = group.uniqueForms.length > 8 ? ` (+${group.uniqueForms.length - 8} más)` : '';
+    return `${formsStr}${extra}`;
+  }
+  const form = group.uniqueForms[0] ?? group.displayLabel;
+  return `${form} (×${group.occurrences.length})`;
 }
 
 function ensureCommentsDocument(
@@ -294,8 +315,8 @@ function ensureCommentsDocument(
 function appendCommentNode(doc: Document, root: Element, comment: PendingComment): void {
   const commentEl = createWElement(doc, 'comment');
   setWAttr(commentEl, 'id', String(comment.id));
-  setWAttr(commentEl, 'author', 'Corrector de Repeticiones');
-  setWAttr(commentEl, 'initials', 'CR');
+  setWAttr(commentEl, 'author', comment.author);
+  setWAttr(commentEl, 'initials', comment.initials);
   setWAttr(commentEl, 'date', new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
 
   const lines = comment.text.split('\n');
@@ -374,9 +395,11 @@ export async function exportAnnotatedDocx(
   const pElements = getElementsByLocalName(xmlDoc, 'p');
 
   const groupMap = new Map<string, RepetitionGroup>();
-  for (const g of activeGroups) {
+  const groupOrderMap = new Map<string, number>();
+  activeGroups.forEach((g, idx) => {
     groupMap.set(g.id, g);
-  }
+    groupOrderMap.set(g.id, idx + 1);
+  });
 
   // Group occurrences by xmlParagraphIndex
   const occsByXmlPara = new Map<number, Occurrence[]>();
@@ -410,37 +433,44 @@ export async function exportAnnotatedDocx(
       const group = groupMap.get(occ.groupId);
       if (!group) continue;
 
-      const leaves = collectParagraphLeaves(pEl);
-      const overlappingLeaves = leaves.filter(
-        (l) => l.charEnd > occ.charStart && l.charStart < occ.charEnd
-      );
-      if (overlappingLeaves.length === 0) continue;
-
       const targetRuns: Element[] = [];
-      // Process overlapping leaves from right to left as well
-      for (let i = overlappingLeaves.length - 1; i >= 0; i--) {
-        const leaf = overlappingLeaves[i];
+      let cursorEnd = occ.charEnd;
+      // Process overlapping leaves right-to-left using fresh DOM leaves per slice
+      // so words crossing multiple <w:r> or multiple <w:t> inside one <w:r> never use stale nodes.
+      while (cursorEnd > occ.charStart) {
+        const currentLeaves = collectParagraphLeaves(pEl);
+        const leaf = [...currentLeaves]
+          .reverse()
+          .find((l) => l.charEnd > occ.charStart && l.charStart < cursorEnd);
+        if (!leaf) break;
+
+        const sliceStart = Math.max(occ.charStart, leaf.charStart);
+        const sliceEnd = Math.min(cursorEnd, leaf.charEnd);
+
         if (leaf.kind !== 't' || !leaf.textEl) {
           targetRuns.unshift(leaf.runEl);
-          continue;
+        } else {
+          const localStart = sliceStart - leaf.charStart;
+          const localEnd = sliceEnd - leaf.charStart;
+          const isolatedRun = isolateLeafSliceInRun(xmlDoc, leaf, localStart, localEnd);
+          applyHighlightToRun(xmlDoc, isolatedRun, group.colorIndex, options);
+          targetRuns.unshift(isolatedRun);
         }
-        const localStart = Math.max(0, occ.charStart - leaf.charStart);
-        const localEnd = Math.min(leaf.text.length, occ.charEnd - leaf.charStart);
-        const isolatedRun = isolateLeafSliceInRun(xmlDoc, leaf, localStart, localEnd);
-        applyHighlightToRun(xmlDoc, isolatedRun, group.colorIndex, options);
-        targetRuns.unshift(isolatedRun);
+        cursorEnd = sliceStart;
       }
 
       if (options.includeComments && targetRuns.length > 0) {
         const commentId = commentsState.nextId++;
+        const firstRun = targetRuns[0];
         const lastRun = targetRuns[targetRuns.length - 1];
+        const firstParent = firstRun.parentNode;
         const lastParent = lastRun.parentNode;
 
-        if (lastParent) {
-          // Use a valid point-anchored comment immediately after the colored run so
-          // Word attaches the margin comment without painting its review overlay over w:shd.
+        if (firstParent && lastParent) {
+          // Wrap strictly the exact marked word runs (no spaces or punctuation)
           const rangeStart = createWElement(xmlDoc, 'commentRangeStart');
           setWAttr(rangeStart, 'id', String(commentId));
+          firstParent.insertBefore(rangeStart, firstRun);
 
           const rangeEnd = createWElement(xmlDoc, 'commentRangeEnd');
           setWAttr(rangeEnd, 'id', String(commentId));
@@ -456,13 +486,14 @@ export async function exportAnnotatedDocx(
           refRun.appendChild(refEl);
 
           const afterLast = lastRun.nextSibling;
-          lastParent.insertBefore(rangeStart, afterLast);
           lastParent.insertBefore(rangeEnd, afterLast);
           lastParent.insertBefore(refRun, afterLast);
 
           pendingComments.push({
             id: commentId,
-            text: buildCommentText(group, occ),
+            author: buildCommentAuthor(group),
+            initials: buildCommentInitials(groupOrderMap.get(group.id) ?? 1),
+            text: buildCommentText(group),
           });
         }
       }

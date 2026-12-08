@@ -20,10 +20,10 @@ Aplicación web local, privada y fácil de usar para analizar manuscritos de Mic
    - En **Modo Enfoque** (activo por defecto), haz clic en cualquier palabra repetida del texto o en el panel derecho para iluminar **únicamente sus parejas**, navegar entre ellas (*Anterior / Siguiente*), **reemplazar la palabra directamente** desde la caja de edición rápida o ignorar falsos positivos antes de exportar.
    - También puedes hacer clic sobre **cualquier otra palabra** del manuscrito para modificarla, y deshacer cambios en cualquier momento con **Deshacer** (`Ctrl+Z`).
    - Si prefieres ver todos los grupos coloreados a la vez, pulsa **Ver todos los colores**.
-5. **Descargar el Word anotado:** Pulsa **Descargar Word** para obtener `<tu_archivo>_revisado.docx` con:
-   - Todas las palabras editadas y el formato original intacto (encabezados, negritas, cursivas, subrayado, alineación y comentarios previos).
-   - El color exacto de cada grupo aplicado con sombreado legible (`w:shd`), coincidiendo con los colores mostrados en la aplicación.
-   - Comentarios nativos al margen indicando el tipo de coincidencia, el color del grupo, el lema/raíz y las formas emparejadas, anclados sin tapar el color del texto.
+5. **Descargar el Word anotado:** Pulsa **Descargar Word** para obtener `<tu_archivo>_revisado.docx` modificando el archivo original *in-place*:
+   - Preservación estricta del 100 % del formato nativo (`styles.xml`, `numbering.xml`, `w:pPr`, `w:sectPr`, fuentes, tamaños, colores, negritas, cursivas, listas, tablas, encabezados, pies de página, notas al pie, imágenes y comentarios previos).
+   - El color exacto de cada grupo aplicado mediante sombreado (`w:shd`) en los sub-runs de cada palabra repetida, coincidiendo con la app.
+   - Comentarios nativos diferenciados por grupo: `w:author` muestra directamente la palabra o raíz y frecuencia (p. ej. `«camin-» (×3)`, `«ir» (×2)`), `w:initials` identifica el grupo (`G1`, `G2`...), el cuerpo resume las formas detectadas y el rango envuelve exactamente la palabra marcada.
 
 ---
 

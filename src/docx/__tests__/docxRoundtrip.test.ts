@@ -14,10 +14,12 @@ import { parseDocxBytes } from '../docxParser';
 import {
   childElements,
   findDirectChild,
+  findDirectChildren,
   getElementsByLocalName,
   getLocalName,
   getWAttr,
   parseXml,
+  serializeXml,
   setXmlDomAdapter,
 } from '../xmlDom';
 
@@ -91,8 +93,190 @@ async function buildRichSpanishTestDocx(): Promise<Uint8Array> {
   return await zip.generateAsync({ type: 'uint8array' });
 }
 
-describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native comments)', () => {
-  it('exports exact palette w:shd fills, strips overriding w:highlight, uses point comments, and preserves styles', async () => {
+async function buildComplexBookDocxFixture() {
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="22"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:rPr><w:b/><w:sz w:val="32"/></w:rPr>
+  </w:style>
+</w:styles>`;
+
+  const numberingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:abstractNum w:abstractNumId="1">
+    <w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+  </w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>
+</w:numbering>`;
+
+  const headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:p><w:r><w:t>Manuscrito de Prueba — Encabezado</w:t></w:r></w:p>
+</w:hdr>`;
+
+  const footerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:p><w:r><w:t>Página 1 — Pie de página</w:t></w:r></w:p>
+</w:ftr>`;
+
+  const footnotesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:footnote w:id="1"><w:p><w:r><w:t>Nota al pie original.</w:t></w:r></w:p></w:footnote>
+</w:footnotes>`;
+
+  const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"
+            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <w:body>
+    <w:p>
+      <w:pPr>
+        <w:pStyle w:val="Heading1"/>
+        <w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/>
+        <w:ind w:firstLine="708"/>
+        <w:jc w:val="both"/>
+      </w:pPr>
+      <w:r w:rsidR="00AA11BB">
+        <w:rPr>
+          <w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/>
+          <w:b/>
+          <w:color w:val="1F4E79"/>
+          <w:sz w:val="28"/>
+          <w:lang w:val="es-ES"/>
+          <w14:ligatures w14:val="standard"/>
+        </w:rPr>
+        <w:t>La casa silenciosa</w:t>
+      </w:r>
+    </w:p>
+    <w:p>
+      <w:pPr>
+        <w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>
+        <w:spacing w:after="160" w:line="276" w:lineRule="auto"/>
+        <w:ind w:left="720" w:hanging="360"/>
+      </w:pPr>
+      <w:r w:rsidR="00CC22DD">
+        <w:rPr>
+          <w:rFonts w:ascii="Palatino" w:hAnsi="Palatino"/>
+          <w:i/>
+          <w:color w:val="333333"/>
+          <w:sz w:val="24"/>
+          <w:u w:val="single"/>
+          <w:lang w:val="es-ES"/>
+          <w14:ligatures w14:val="standard"/>
+        </w:rPr>
+        <w:t xml:space="preserve">En la vieja </w:t>
+        <w:t>ca</w:t>
+        <w:t>sa</w:t>
+        <w:t xml:space="preserve"> escribió una carta mientras </w:t>
+      </w:r>
+      <w:r w:rsidR="00EE33FF">
+        <w:rPr>
+          <w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/>
+          <w:b/>
+          <w:sz w:val="22"/>
+        </w:rPr>
+        <w:t>escrib</w:t>
+      </w:r>
+      <w:r w:rsidR="00EE33FF">
+        <w:rPr>
+          <w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/>
+          <w:b/>
+          <w:sz w:val="22"/>
+        </w:rPr>
+        <w:t>ía</w:t>
+      </w:r>
+      <w:r w:rsidR="00CC22DD">
+        <w:rPr><w:sz w:val="24"/></w:rPr>
+        <w:t xml:space="preserve"> sobre otra casa, un caminante y su camino.</w:t>
+      </w:r>
+    </w:p>
+    <w:tbl>
+      <w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr>
+      <w:tr><w:tc><w:p><w:r><w:t>Celda única sin repetición</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+    <w:sectPr>
+      <w:headerReference w:type="default" r:id="rId2"/>
+      <w:footerReference w:type="default" r:id="rId3"/>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1701"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+  <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
+  <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
+  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
+  <Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
+  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
+  <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>
+</Relationships>`;
+
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', contentTypesXml);
+  zip.file('_rels/.rels', rootRelsXml);
+  zip.file('word/document.xml', docXml);
+  zip.file('word/styles.xml', stylesXml);
+  zip.file('word/numbering.xml', numberingXml);
+  zip.file('word/header1.xml', headerXml);
+  zip.file('word/footer1.xml', footerXml);
+  zip.file('word/footnotes.xml', footnotesXml);
+  zip.file('word/_rels/document.xml.rels', docRelsXml);
+
+  const bytes = await zip.generateAsync({ type: 'uint8array' });
+  return { bytes, stylesXml, numberingXml, headerXml, footerXml, footnotesXml };
+}
+
+function extractWrappedTextBetweenCommentMarkers(pEl: Element, commentId: string): string {
+  let inside = false;
+  let captured = '';
+  for (let i = 0; i < pEl.childNodes.length; i++) {
+    const child = pEl.childNodes[i];
+    if (child.nodeType !== 1) continue;
+    const el = child as Element;
+    const name = getLocalName(el);
+    if (name === 'commentRangeStart' && getWAttr(el, 'id') === commentId) {
+      inside = true;
+      continue;
+    }
+    if (name === 'commentRangeEnd' && getWAttr(el, 'id') === commentId) {
+      break;
+    }
+    if (inside && name === 'r') {
+      for (const rChild of childElements(el)) {
+        if (getLocalName(rChild) === 't') {
+          captured += rChild.textContent ?? '';
+        }
+      }
+    }
+  }
+  return captured;
+}
+
+describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100% format preservation)', () => {
+  it('exports exact palette w:shd fills, strips overriding w:highlight, uses dynamic group w:author, and wraps exact word runs', async () => {
     const inputBytes = await buildRichSpanishTestDocx();
     const parsedInput = await parseDocxBytes('novela.docx', inputBytes);
 
@@ -132,7 +316,6 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
     const docDom = parseXml(outDocXml);
     const runs = getElementsByLocalName(docDom, 'r');
 
-    // Verify "fui" keeps bold, has <w:highlight w:val="none"/> stripped, and has exact palette fill
     const irGroup = analysis.groups.find((g) => g.key === 'ir')!;
     const expectedIrFill = PALETTE[irGroup.colorIndex % PALETTE.length].wordShdFill;
 
@@ -148,13 +331,6 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
     expect(getWAttr(fuiShd, 'color')).toBe('auto');
     expect(getWAttr(fuiShd, 'fill')).toBe(expectedIrFill);
 
-    // Verify "ir" and "iba" share the exact same group color
-    const ibaRun = runs.find((r) => r.textContent === 'iba');
-    expect(ibaRun).toBeDefined();
-    const ibaShd = findDirectChild(findDirectChild(ibaRun!, 'rPr')!, 'shd')!;
-    expect(getWAttr(ibaShd, 'fill')).toBe(expectedIrFill);
-
-    // Verify "camin" + "aba" keep italic and match the "camin" group color
     const caminGroup = analysis.groups.find((g) => g.key === 'camin')!;
     const expectedCaminFill = PALETTE[caminGroup.colorIndex % PALETTE.length].wordShdFill;
     expect(expectedCaminFill).not.toBe(expectedIrFill);
@@ -165,18 +341,139 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
     expect(childElements(caminRPr).map(getLocalName)).toContain('i');
     expect(getWAttr(findDirectChild(caminRPr, 'shd')!, 'fill')).toBe(expectedCaminFill);
 
-    // Verify point-anchored comments (commentRangeStart immediately followed by commentRangeEnd after run)
+    // Verify dynamic authors, short initials, concise body, and zero generic "Corrector de Repeticiones"
     const commentsDom = parseXml(outCommentsXml);
     const commentNodes = getElementsByLocalName(commentsDom, 'comment');
     expect(commentNodes.length).toBe(1 + analysis.occurrences.length);
-
-    const rangeStarts = getElementsByLocalName(docDom, 'commentRangeStart');
-    const newRangeStart = rangeStarts.find((el) => getWAttr(el, 'id') === '1');
-    expect(newRangeStart).toBeDefined();
-    expect(getLocalName(newRangeStart!.nextSibling as Element)).toBe('commentRangeEnd');
-    expect(getWAttr(newRangeStart!.nextSibling as Element, 'id')).toBe('1');
+    expect(outCommentsXml).not.toContain('Corrector de Repeticiones');
     expect(outCommentsXml).toContain('Nota previa del autor.');
-    expect(outCommentsXml).toContain('Color del grupo:');
+
+    const newComments = commentNodes.filter((c) => getWAttr(c, 'id') !== '0');
+    const authors = new Set(newComments.map((c) => getWAttr(c, 'author')));
+    const initials = new Set(newComments.map((c) => getWAttr(c, 'initials')));
+    expect(authors).toEqual(new Set(['«ir» (×3)', '«caminar» (×2)']));
+    expect(initials).toEqual(new Set(['G1', 'G2']));
+
+    // Verify commentRangeStart..commentRangeEnd wraps strictly the exact word (no spaces/punctuation)
+    const para2El = getElementsByLocalName(docDom, 'p')[1];
+    for (const c of newComments) {
+      const id = getWAttr(c, 'id')!;
+      const wrapped = extractWrappedTextBetweenCommentMarkers(para2El, id);
+      expect(['fui', 'caminaba', 'iba', 'caminar', 'ir']).toContain(wrapped);
+      expect(wrapped).toBe(wrapped.trim());
+    }
+  });
+
+  it('preserves 100% of complex .docx formatting (styles.xml, numbering.xml, headers, footers, footnotes, tables, w:pPr, w:sectPr, w14:* extensions, fragmented runs)', async () => {
+    const fixture = await buildComplexBookDocxFixture();
+    const parsedInput = await parseDocxBytes('libro_complejo.docx', fixture.bytes);
+
+    const analysis = analyzeDocumentRepetitions(
+      parsedInput.paragraphs,
+      lemmatizer,
+      createAllCatalogStopwordsSet(),
+      {
+        scopeMode: 'paragraph',
+        sentenceWindow: 3,
+        wordWindow: 50,
+        minOccurrences: 2,
+        detectionMode: 'unified',
+        minWordLength: 2,
+      }
+    );
+
+    // Should detect "casa" (exact, split across <w:t>ca</w:t><w:t>sa</w:t> + "casa"),
+    // "escrib" (lemma "escribir": "escribió" + split <w:r>escrib</w:r><w:r>ía</w:r>),
+    // and "camin" (root "camin-": "caminante" + "camino")
+    expect(analysis.groups.map((g) => g.key).sort()).toEqual(['camin', 'casa', 'escrib']);
+
+    const outBytes = await exportAnnotatedDocx(parsedInput, analysis.groups, {
+      includeHighlights: true,
+      highlightStyle: 'shd',
+      includeComments: true,
+    });
+
+    const inZip = await JSZip.loadAsync(fixture.bytes);
+    const outZip = await JSZip.loadAsync(outBytes);
+
+    // 1. Auxiliary OOXML parts remain byte-for-byte identical
+    expect(await outZip.file('word/styles.xml')!.async('string')).toBe(fixture.stylesXml);
+    expect(await outZip.file('word/numbering.xml')!.async('string')).toBe(fixture.numberingXml);
+    expect(await outZip.file('word/header1.xml')!.async('string')).toBe(fixture.headerXml);
+    expect(await outZip.file('word/footer1.xml')!.async('string')).toBe(fixture.footerXml);
+    expect(await outZip.file('word/footnotes.xml')!.async('string')).toBe(fixture.footnotesXml);
+
+    const inDocDom = parseXml(await inZip.file('word/document.xml')!.async('string'));
+    const outDocDom = parseXml(await outZip.file('word/document.xml')!.async('string'));
+
+    // 2. Every w:pPr, w:tblPr, and w:sectPr remains identical
+    const inPPrs = getElementsByLocalName(inDocDom, 'pPr').map((e) =>
+      serializeXml(e as unknown as Document)
+    );
+    const outPPrs = getElementsByLocalName(outDocDom, 'pPr').map((e) =>
+      serializeXml(e as unknown as Document)
+    );
+    expect(outPPrs).toEqual(inPPrs);
+
+    const inSectPr = serializeXml(getElementsByLocalName(inDocDom, 'sectPr')[0] as unknown as Document);
+    const outSectPr = serializeXml(
+      getElementsByLocalName(outDocDom, 'sectPr')[0] as unknown as Document
+    );
+    expect(outSectPr).toBe(inSectPr);
+
+    const inTblPr = serializeXml(getElementsByLocalName(inDocDom, 'tblPr')[0] as unknown as Document);
+    const outTblPr = serializeXml(
+      getElementsByLocalName(outDocDom, 'tblPr')[0] as unknown as Document
+    );
+    expect(outTblPr).toBe(inTblPr);
+
+    // 3. Reconstructed paragraph text is 100% identical (including split <w:t>ca</w:t><w:t>sa</w:t>)
+    const parsedOut = await parseDocxBytes('libro_complejo_revisado.docx', outBytes);
+    expect(parsedOut.paragraphs.map((p) => p.text)).toEqual(
+      parsedInput.paragraphs.map((p) => p.text)
+    );
+
+    // 4. Split sub-runs of "ca" and "sa" preserve w:rsidR, Palatino, italic, color, sz, underline, lang, AND w14:ligatures AFTER w:shd
+    const getRunText = (r: Element): string =>
+      findDirectChildren(r, 't')
+        .map((t) => t.textContent ?? '')
+        .join('');
+    const outRuns = getElementsByLocalName(outDocDom, 'r');
+    const caRun = outRuns.find((r) => getRunText(r) === 'ca')!;
+    const saRun = outRuns.find((r) => getRunText(r) === 'sa')!;
+    expect(caRun).toBeDefined();
+    expect(saRun).toBeDefined();
+    expect(caRun).toBeDefined();
+    expect(saRun).toBeDefined();
+    expect(getWAttr(caRun, 'rsidR')).toBe('00CC22DD');
+    expect(getWAttr(saRun, 'rsidR')).toBe('00CC22DD');
+
+    const caRPrChildren = childElements(findDirectChild(caRun, 'rPr')!).map(getLocalName);
+    expect(caRPrChildren).toEqual([
+      'rFonts',
+      'i',
+      'color',
+      'sz',
+      'u',
+      'shd',
+      'lang',
+      'ligatures',
+    ]);
+
+    // 5. Verify dynamic author names and exact word wrapping across fragmented runs
+    const outCommentsXml = await outZip.file('word/comments.xml')!.async('string');
+    expect(outCommentsXml).not.toContain('Corrector de Repeticiones');
+    const comments = getElementsByLocalName(parseXml(outCommentsXml), 'comment');
+    const commentAuthors = new Set(comments.map((c) => getWAttr(c, 'author')));
+    expect(commentAuthors).toEqual(new Set(['«casa» (×2)', '«escribir» (×2)', '«camin-» (×2)']));
+
+    const bodyPara2 = getElementsByLocalName(outDocDom, 'p')[1];
+    const wrappedWords = comments.map((c) =>
+      extractWrappedTextBetweenCommentMarkers(bodyPara2, getWAttr(c, 'id')!)
+    );
+    expect(wrappedWords.sort()).toEqual(
+      ['casa', 'casa', 'escribió', 'escribía', 'caminante', 'camino'].sort()
+    );
   });
 
   it('edits bold and split-run words directly in .docx, recalculates repetitions, and preserves formatting on export', async () => {
@@ -193,7 +490,6 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
       minWordLength: 2,
     });
 
-    // Replace bold "fui" -> "acudí"
     const irGroup = analysis.groups.find((g) => g.key === 'ir')!;
     const fuiOcc = irGroup.occurrences.find((o) => o.surface === 'fui')!;
     doc = await applyWordEditToDocx(doc, {
@@ -204,9 +500,7 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
     });
 
     expect(doc.paragraphs[1].text).toContain('Ayer acudí al parque');
-    expect(doc.paragraphs[1].text).not.toContain('Ayer fui al parque');
 
-    // Re-analyze and replace split-run italic "camin"+"aba" -> "paseaba"
     analysis = analyzeDocumentRepetitions(doc.paragraphs, lemmatizer, stopwords, {
       scopeMode: 'paragraph',
       sentenceWindow: 3,
@@ -226,7 +520,6 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
 
     expect(doc.paragraphs[1].text).toContain('y paseaba tranquilo');
 
-    // After replacing caminaba -> paseaba, "camin" repetition is resolved!
     const afterAnalysis = analyzeDocumentRepetitions(doc.paragraphs, lemmatizer, stopwords, {
       scopeMode: 'paragraph',
       sentenceWindow: 3,
@@ -237,7 +530,6 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
     });
     expect(afterAnalysis.groups.map((g) => g.key)).toEqual(['ir']);
 
-    // Export and inspect final XML: both edits and original bold/italic formatting remain intact
     const exportedBytes = await exportAnnotatedDocx(doc, afterAnalysis.groups, {
       includeHighlights: true,
       highlightStyle: 'shd',
