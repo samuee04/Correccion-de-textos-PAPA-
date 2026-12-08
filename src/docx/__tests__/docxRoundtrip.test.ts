@@ -300,6 +300,7 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
       includeHighlights: true,
       highlightStyle: 'shd',
       includeComments: true,
+      includeGroupSuperscripts: false,
     });
 
     const parsedOutput = await parseDocxBytes('novela_revisado.docx', outBytes);
@@ -314,26 +315,31 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     const outCommentsXml = await outZip.file('word/comments.xml')!.async('string');
 
     const docDom = parseXml(outDocXml);
+    expect(getElementsByLocalName(docDom, 'vertAlign')).toHaveLength(0);
     const runs = getElementsByLocalName(docDom, 'r');
 
     const irGroup = analysis.groups.find((g) => g.key === 'ir')!;
-    const expectedIrFill = PALETTE[irGroup.colorIndex % PALETTE.length].wordShdFill;
+    const expectedIrPalette = PALETTE[irGroup.colorIndex % PALETTE.length];
 
     const fuiRun = runs.find((r) => r.textContent === 'fui');
     expect(fuiRun).toBeDefined();
     const fuiRPr = findDirectChild(fuiRun!, 'rPr')!;
     const fuiChildren = childElements(fuiRPr).map(getLocalName);
     expect(fuiChildren).toContain('b');
+    expect(fuiChildren).toContain('u');
     expect(fuiChildren).toContain('shd');
     expect(fuiChildren).not.toContain('highlight');
     const fuiShd = findDirectChild(fuiRPr, 'shd')!;
     expect(getWAttr(fuiShd, 'val')).toBe('clear');
     expect(getWAttr(fuiShd, 'color')).toBe('auto');
-    expect(getWAttr(fuiShd, 'fill')).toBe(expectedIrFill);
+    expect(getWAttr(fuiShd, 'fill')).toBe(expectedIrPalette.wordShdFill);
+    const fuiU = findDirectChild(fuiRPr, 'u')!;
+    expect(getWAttr(fuiU, 'val')).toBe('thick');
+    expect(getWAttr(fuiU, 'color')).toBe(expectedIrPalette.wordUnderlineColor);
 
     const caminGroup = analysis.groups.find((g) => g.key === 'camin')!;
     const expectedCaminFill = PALETTE[caminGroup.colorIndex % PALETTE.length].wordShdFill;
-    expect(expectedCaminFill).not.toBe(expectedIrFill);
+    expect(expectedCaminFill).not.toBe(expectedIrPalette.wordShdFill);
 
     const caminRun = runs.find((r) => r.textContent === 'camin');
     expect(caminRun).toBeDefined();
@@ -341,10 +347,10 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     expect(childElements(caminRPr).map(getLocalName)).toContain('i');
     expect(getWAttr(findDirectChild(caminRPr, 'shd')!, 'fill')).toBe(expectedCaminFill);
 
-    // Verify dynamic authors, short initials, concise body, and zero generic "Corrector de Repeticiones"
+    // Verify EXACTLY 1 comment per group (not 1 per occurrence!), anchored only to the first occurrence
     const commentsDom = parseXml(outCommentsXml);
     const commentNodes = getElementsByLocalName(commentsDom, 'comment');
-    expect(commentNodes.length).toBe(1 + analysis.occurrences.length);
+    expect(commentNodes.length).toBe(1 + analysis.groups.length);
     expect(outCommentsXml).not.toContain('Corrector de Repeticiones');
     expect(outCommentsXml).toContain('Nota previa del autor.');
 
@@ -354,14 +360,17 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     expect(authors).toEqual(new Set(['«ir» (×3)', '«caminar» (×2)']));
     expect(initials).toEqual(new Set(['G1', 'G2']));
 
-    // Verify commentRangeStart..commentRangeEnd wraps strictly the exact word (no spaces/punctuation)
+    const irComment = newComments.find((c) => getWAttr(c, 'author') === '«ir» (×3)')!;
+    expect(irComment.textContent).toContain('fui (Párrafo 2, pal.');
+    expect(irComment.textContent).toContain('ir (Párrafo 2, pal.');
+    expect(irComment.textContent).toContain('iba (Párrafo 2, pal.');
+
+    // Verify commentRangeStart..commentRangeEnd wraps strictly the first occurrence of each group
     const para2El = getElementsByLocalName(docDom, 'p')[1];
-    for (const c of newComments) {
-      const id = getWAttr(c, 'id')!;
-      const wrapped = extractWrappedTextBetweenCommentMarkers(para2El, id);
-      expect(['fui', 'caminaba', 'iba', 'caminar', 'ir']).toContain(wrapped);
-      expect(wrapped).toBe(wrapped.trim());
-    }
+    const wrappedFirstWords = newComments.map((c) =>
+      extractWrappedTextBetweenCommentMarkers(para2El, getWAttr(c, 'id')!)
+    );
+    expect(wrappedFirstWords.sort()).toEqual(['caminaba', 'fui'].sort());
   });
 
   it('preserves 100% of complex .docx formatting (styles.xml, numbering.xml, headers, footers, footnotes, tables, w:pPr, w:sectPr, w14:* extensions, fragmented runs)', async () => {
@@ -391,6 +400,7 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
       includeHighlights: true,
       highlightStyle: 'shd',
       includeComments: true,
+      includeGroupSuperscripts: false,
     });
 
     const inZip = await JSZip.loadAsync(fixture.bytes);
@@ -443,12 +453,11 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     const saRun = outRuns.find((r) => getRunText(r) === 'sa')!;
     expect(caRun).toBeDefined();
     expect(saRun).toBeDefined();
-    expect(caRun).toBeDefined();
-    expect(saRun).toBeDefined();
     expect(getWAttr(caRun, 'rsidR')).toBe('00CC22DD');
     expect(getWAttr(saRun, 'rsidR')).toBe('00CC22DD');
 
-    const caRPrChildren = childElements(findDirectChild(caRun, 'rPr')!).map(getLocalName);
+    const caRPr = findDirectChild(caRun, 'rPr')!;
+    const caRPrChildren = childElements(caRPr).map(getLocalName);
     expect(caRPrChildren).toEqual([
       'rFonts',
       'i',
@@ -459,21 +468,25 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
       'lang',
       'ligatures',
     ]);
+    // Original underline style "single" is preserved while adding group color
+    expect(getWAttr(findDirectChild(caRPr, 'u')!, 'val')).toBe('single');
 
-    // 5. Verify dynamic author names and exact word wrapping across fragmented runs
+    // 5. Verify 1 comment per group, dynamic author names, positions, and exact first-occurrence wrapping
     const outCommentsXml = await outZip.file('word/comments.xml')!.async('string');
     expect(outCommentsXml).not.toContain('Corrector de Repeticiones');
     const comments = getElementsByLocalName(parseXml(outCommentsXml), 'comment');
+    expect(comments).toHaveLength(3);
     const commentAuthors = new Set(comments.map((c) => getWAttr(c, 'author')));
     expect(commentAuthors).toEqual(new Set(['«casa» (×2)', '«escribir» (×2)', '«camin-» (×2)']));
+    for (const c of comments) {
+      expect(c.textContent).toContain('Párrafo 2, pal.');
+    }
 
     const bodyPara2 = getElementsByLocalName(outDocDom, 'p')[1];
     const wrappedWords = comments.map((c) =>
       extractWrappedTextBetweenCommentMarkers(bodyPara2, getWAttr(c, 'id')!)
     );
-    expect(wrappedWords.sort()).toEqual(
-      ['casa', 'casa', 'escribió', 'escribía', 'caminante', 'camino'].sort()
-    );
+    expect(wrappedWords.sort()).toEqual(['casa', 'escribió', 'caminante'].sort());
   });
 
   it('edits bold and split-run words directly in .docx, recalculates repetitions, and preserves formatting on export', async () => {
@@ -534,6 +547,7 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
       includeHighlights: true,
       highlightStyle: 'shd',
       includeComments: true,
+      includeGroupSuperscripts: false,
     });
     const exportedZip = await JSZip.loadAsync(exportedBytes);
     const exportedDocXml = await exportedZip.file('word/document.xml')!.async('string');
@@ -547,5 +561,63 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     const paseabaRun = runs.find((r) => r.textContent === 'paseaba');
     expect(paseabaRun).toBeDefined();
     expect(childElements(findDirectChild(paseabaRun!, 'rPr')!).map(getLocalName)).toContain('i');
+  });
+
+  it('adds discrete numeric group superscripts preserving original typeface when includeGroupSuperscripts is enabled', async () => {
+    const fixture = await buildComplexBookDocxFixture();
+    const parsedInput = await parseDocxBytes('libro_complejo.docx', fixture.bytes);
+    const analysis = analyzeDocumentRepetitions(
+      parsedInput.paragraphs,
+      lemmatizer,
+      createAllCatalogStopwordsSet(),
+      {
+        scopeMode: 'paragraph',
+        sentenceWindow: 3,
+        wordWindow: 50,
+        minOccurrences: 2,
+        detectionMode: 'unified',
+        minWordLength: 2,
+      }
+    );
+
+    const outBytes = await exportAnnotatedDocx(parsedInput, analysis.groups, {
+      includeHighlights: true,
+      highlightStyle: 'shd',
+      includeComments: true,
+      includeGroupSuperscripts: true,
+    });
+
+    const outZip = await JSZip.loadAsync(outBytes);
+    const outDocXml = await outZip.file('word/document.xml')!.async('string');
+    const outDocDom = parseXml(outDocXml);
+
+    const vertAlignEls = getElementsByLocalName(outDocDom, 'vertAlign');
+    expect(vertAlignEls).toHaveLength(analysis.occurrences.length);
+    for (const va of vertAlignEls) {
+      expect(getWAttr(va, 'val')).toBe('superscript');
+      const supRun = va.parentNode!.parentNode as Element;
+      const supText = findDirectChildren(supRun, 't')
+        .map((t) => t.textContent ?? '')
+        .join('');
+      expect(['1', '2', '3']).toContain(supText);
+    }
+
+    // Verify the Palatino typeface was cloned into the superscript run after "ca"+"sa"
+    const supRuns = vertAlignEls.map((va) => va.parentNode!.parentNode as Element);
+    const palatinoSup = supRuns.find((r) => {
+      const rPr = findDirectChild(r, 'rPr');
+      const fonts = rPr ? findDirectChild(rPr, 'rFonts') : null;
+      return fonts && getWAttr(fonts, 'ascii') === 'Palatino';
+    });
+    expect(palatinoSup).toBeDefined();
+
+    // Ensure superscript sits outside the commentRangeStart..commentRangeEnd wrapper
+    const bodyPara2 = getElementsByLocalName(outDocDom, 'p')[1];
+    const outCommentsXml = await outZip.file('word/comments.xml')!.async('string');
+    const comments = getElementsByLocalName(parseXml(outCommentsXml), 'comment');
+    const wrappedWords = comments.map((c) =>
+      extractWrappedTextBetweenCommentMarkers(bodyPara2, getWAttr(c, 'id')!)
+    );
+    expect(wrappedWords.sort()).toEqual(['casa', 'escribió', 'caminante'].sort());
   });
 });

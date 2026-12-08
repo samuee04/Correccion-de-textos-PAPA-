@@ -126,7 +126,54 @@ function applyHighlightToRun(
     setWAttr(shd, 'color', 'auto');
     setWAttr(shd, 'fill', paletteColor.wordShdFill);
     insertInRPrOrder(rPr, shd);
+
+    // Reinforce visibility with a group-colored underline so even the comment-anchored
+    // occurrence remains unmistakably color-coded when Word renders comment tints.
+    const existingUnderline = findDirectChild(rPr, 'u');
+    if (existingUnderline) {
+      setWAttr(existingUnderline, 'color', paletteColor.wordUnderlineColor);
+    } else {
+      const uEl = createWElement(doc, 'u');
+      setWAttr(uEl, 'val', 'thick');
+      setWAttr(uEl, 'color', paletteColor.wordUnderlineColor);
+      insertInRPrOrder(rPr, uEl);
+    }
   }
+}
+
+function createGroupSuperscriptRun(
+  doc: Document,
+  sourceRun: Element,
+  groupOrder: number,
+  colorIndex: number
+): Element {
+  const paletteColor = PALETTE[colorIndex % PALETTE.length];
+  const supRun = createWElement(doc, 'r');
+  copyElementAttributes(sourceRun, supRun);
+
+  const supRPr = createWElement(doc, 'rPr');
+  const sourceRPr = findDirectChild(sourceRun, 'rPr');
+  if (sourceRPr) {
+    const sourceFonts = findDirectChild(sourceRPr, 'rFonts');
+    if (sourceFonts) {
+      supRPr.appendChild(sourceFonts.cloneNode(true));
+    }
+  }
+
+  const colorEl = createWElement(doc, 'color');
+  setWAttr(colorEl, 'val', paletteColor.wordUnderlineColor);
+  insertInRPrOrder(supRPr, colorEl);
+
+  const vertAlignEl = createWElement(doc, 'vertAlign');
+  setWAttr(vertAlignEl, 'val', 'superscript');
+  insertInRPrOrder(supRPr, vertAlignEl);
+
+  supRun.appendChild(supRPr);
+
+  const tEl = createWElement(doc, 't');
+  tEl.textContent = String(groupOrder);
+  supRun.appendChild(tEl);
+  return supRun;
 }
 
 function copyElementAttributes(source: Element, target: Element): void {
@@ -275,14 +322,20 @@ function buildCommentInitials(groupOrder: number): string {
   return `G${groupOrder}`;
 }
 
-function buildCommentText(group: RepetitionGroup): string {
-  if (group.uniqueForms.length > 1) {
-    const formsStr = group.uniqueForms.slice(0, 8).join(', ');
-    const extra = group.uniqueForms.length > 8 ? ` (+${group.uniqueForms.length - 8} más)` : '';
-    return `${formsStr}${extra}`;
-  }
-  const form = group.uniqueForms[0] ?? group.displayLabel;
-  return `${form} (×${group.occurrences.length})`;
+function computeWordPositionInParagraph(paragraphText: string, charStart: number): number {
+  const prefix = paragraphText.slice(0, charStart);
+  const priorWords = prefix.match(/\p{L}+(?:['’-]\p{L}+)*/gu);
+  return (priorWords ? priorWords.length : 0) + 1;
+}
+
+function buildCommentText(group: RepetitionGroup, parsedDoc: ParsedDocument): string {
+  return group.occurrences
+    .map((occ) => {
+      const paraText = parsedDoc.paragraphs[occ.paragraphIndex]?.text ?? '';
+      const wordPos = computeWordPositionInParagraph(paraText, occ.charStart);
+      return `${occ.surface} (Párrafo ${occ.paragraphIndex + 1}, pal. ${wordPos})`;
+    })
+    .join(' · ');
 }
 
 function ensureCommentsDocument(
@@ -396,9 +449,13 @@ export async function exportAnnotatedDocx(
 
   const groupMap = new Map<string, RepetitionGroup>();
   const groupOrderMap = new Map<string, number>();
+  const firstOccurrenceIdByGroup = new Map<string, string>();
   activeGroups.forEach((g, idx) => {
     groupMap.set(g.id, g);
     groupOrderMap.set(g.id, idx + 1);
+    if (g.occurrences.length > 0) {
+      firstOccurrenceIdByGroup.set(g.id, g.occurrences[0].id);
+    }
   });
 
   // Group occurrences by xmlParagraphIndex
@@ -459,42 +516,57 @@ export async function exportAnnotatedDocx(
         cursorEnd = sliceStart;
       }
 
-      if (options.includeComments && targetRuns.length > 0) {
-        const commentId = commentsState.nextId++;
+      if (targetRuns.length > 0) {
         const firstRun = targetRuns[0];
         const lastRun = targetRuns[targetRuns.length - 1];
         const firstParent = firstRun.parentNode;
         const lastParent = lastRun.parentNode;
+        const groupOrder = groupOrderMap.get(group.id) ?? 1;
+        const isFirstOccurrenceOfGroup = firstOccurrenceIdByGroup.get(group.id) === occ.id;
 
         if (firstParent && lastParent) {
-          // Wrap strictly the exact marked word runs (no spaces or punctuation)
-          const rangeStart = createWElement(xmlDoc, 'commentRangeStart');
-          setWAttr(rangeStart, 'id', String(commentId));
-          firstParent.insertBefore(rangeStart, firstRun);
-
-          const rangeEnd = createWElement(xmlDoc, 'commentRangeEnd');
-          setWAttr(rangeEnd, 'id', String(commentId));
-
-          const refRun = createWElement(xmlDoc, 'r');
-          const refRPr = createWElement(xmlDoc, 'rPr');
-          const refStyle = createWElement(xmlDoc, 'rStyle');
-          setWAttr(refStyle, 'val', 'CommentReference');
-          refRPr.appendChild(refStyle);
-          refRun.appendChild(refRPr);
-          const refEl = createWElement(xmlDoc, 'commentReference');
-          setWAttr(refEl, 'id', String(commentId));
-          refRun.appendChild(refEl);
-
           const afterLast = lastRun.nextSibling;
-          lastParent.insertBefore(rangeEnd, afterLast);
-          lastParent.insertBefore(refRun, afterLast);
 
-          pendingComments.push({
-            id: commentId,
-            author: buildCommentAuthor(group),
-            initials: buildCommentInitials(groupOrderMap.get(group.id) ?? 1),
-            text: buildCommentText(group),
-          });
+          if (options.includeComments && isFirstOccurrenceOfGroup) {
+            const commentId = commentsState.nextId++;
+            // Wrap strictly the first occurrence's runs so the rest of the group stays free of comment boxes
+            const rangeStart = createWElement(xmlDoc, 'commentRangeStart');
+            setWAttr(rangeStart, 'id', String(commentId));
+            firstParent.insertBefore(rangeStart, firstRun);
+
+            const rangeEnd = createWElement(xmlDoc, 'commentRangeEnd');
+            setWAttr(rangeEnd, 'id', String(commentId));
+
+            const refRun = createWElement(xmlDoc, 'r');
+            const refRPr = createWElement(xmlDoc, 'rPr');
+            const refStyle = createWElement(xmlDoc, 'rStyle');
+            setWAttr(refStyle, 'val', 'CommentReference');
+            refRPr.appendChild(refStyle);
+            refRun.appendChild(refRPr);
+            const refEl = createWElement(xmlDoc, 'commentReference');
+            setWAttr(refEl, 'id', String(commentId));
+            refRun.appendChild(refEl);
+
+            lastParent.insertBefore(rangeEnd, afterLast);
+            lastParent.insertBefore(refRun, afterLast);
+
+            pendingComments.push({
+              id: commentId,
+              author: buildCommentAuthor(group),
+              initials: buildCommentInitials(groupOrder),
+              text: buildCommentText(group, parsedDoc),
+            });
+          }
+
+          if (options.includeGroupSuperscripts) {
+            const supRun = createGroupSuperscriptRun(
+              xmlDoc,
+              lastRun,
+              groupOrder,
+              group.colorIndex
+            );
+            lastParent.insertBefore(supRun, afterLast);
+          }
         }
       }
     }

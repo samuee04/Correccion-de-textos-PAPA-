@@ -44,6 +44,7 @@ const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   includeHighlights: true,
   highlightStyle: 'shd',
   includeComments: true,
+  includeGroupSuperscripts: false,
 };
 
 export function App() {

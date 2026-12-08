@@ -20,10 +20,11 @@ Aplicación web local, privada y fácil de usar para analizar manuscritos de Mic
    - En **Modo Enfoque** (activo por defecto), haz clic en cualquier palabra repetida del texto o en el panel derecho para iluminar **únicamente sus parejas**, navegar entre ellas (*Anterior / Siguiente*), **reemplazar la palabra directamente** desde la caja de edición rápida o ignorar falsos positivos antes de exportar.
    - También puedes hacer clic sobre **cualquier otra palabra** del manuscrito para modificarla, y deshacer cambios en cualquier momento con **Deshacer** (`Ctrl+Z`).
    - Si prefieres ver todos los grupos coloreados a la vez, pulsa **Ver todos los colores**.
-5. **Descargar el Word anotado:** Pulsa **Descargar Word** para obtener `<tu_archivo>_revisado.docx` modificando el archivo original *in-place*:
+5. **Descargar el Word anotado:** Pulsa **Descargar Word** (y configura si lo deseas **Opciones Word**) para obtener `<tu_archivo>_revisado.docx` modificando el archivo original *in-place*:
    - Preservación estricta del 100 % del formato nativo (`styles.xml`, `numbering.xml`, `w:pPr`, `w:sectPr`, fuentes, tamaños, colores, negritas, cursivas, listas, tablas, encabezados, pies de página, notas al pie, imágenes y comentarios previos).
-   - El color exacto de cada grupo aplicado mediante sombreado (`w:shd`) en los sub-runs de cada palabra repetida, coincidiendo con la app.
-   - Comentarios nativos diferenciados por grupo: `w:author` muestra directamente la palabra o raíz y frecuencia (p. ej. `«camin-» (×3)`, `«ir» (×2)`), `w:initials` identifica el grupo (`G1`, `G2`...), el cuerpo resume las formas detectadas y el rango envuelve exactamente la palabra marcada.
+   - Colores claramente visibles y diferenciables por grupo mediante sombreado (`w:shd`) combinado con subrayado de color (`w:u`) en todas las apariciones.
+   - **1 único comentario nativo por grupo** anclado únicamente a su primera aparición, con `w:author` mostrando el grupo (`«camin-» (×3)`, `«ir» (×2)`) y el listado exacto de todas sus ubicaciones (`Párrafo X, pal. Y`), dejando las demás apariciones libres del recuadro gris de comentario.
+   - Casilla opcional **«Añadir superíndice de grupo en Word (¹, ², ³…)»** para insertar un superíndice numérico discreto al final de cada palabra marcada.
 
 ---
 

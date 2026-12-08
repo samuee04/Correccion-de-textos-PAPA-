@@ -125,6 +125,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   onClick={() => setShowExportMenu((v) => !v)}
                 >
                   <SlidersHorizontal size={16} />
+                  Opciones Word
                 </button>
 
                 {showExportMenu && (
@@ -159,7 +160,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                               })
                             }
                           />
-                          <span>Sombreado pastel legible (recomendado)</span>
+                          <span>Color de fondo + subrayado de refuerzo (recomendado)</span>
                         </label>
                         <label className="checkbox-row">
                           <input
@@ -189,7 +190,22 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                           })
                         }
                       />
-                      <span>Añadir comentarios nativos de Word (raíz y palabras emparejadas)</span>
+                      <span>Añadir 1 comentario nativo por grupo (con sus posiciones)</span>
+                    </label>
+
+                    <label className="checkbox-row">
+                      <input
+                        id="export-superscript-checkbox"
+                        type="checkbox"
+                        checked={exportOptions.includeGroupSuperscripts}
+                        onChange={(e) =>
+                          onExportOptionsChange({
+                            ...exportOptions,
+                            includeGroupSuperscripts: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Añadir superíndice de grupo en Word (¹, ², ³…)</span>
                     </label>
 
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

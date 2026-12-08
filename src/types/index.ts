@@ -83,6 +83,7 @@ export interface ExportOptions {
   includeHighlights: boolean;
   highlightStyle: HighlightStyle;
   includeComments: boolean;
+  includeGroupSuperscripts: boolean;
 }
 
 export interface PaletteColor {
@@ -93,113 +94,123 @@ export interface PaletteColor {
   activeBgHex: string;
   textHex: string;
   wordShdFill: string;
+  wordUnderlineColor: string;
   wordHighlight: string;
 }
 
 /**
- * 10-color readable medium-pastel palette synchronized 1:1 between the web preview
- * (`bgHex`) and Microsoft Word shading (`wordShdFill`) so group colors stand out
- * unmistakably on a white Word page while keeping text dark and crisp.
+ * 10-color readable high-contrast pastel palette synchronized 1:1 between the web preview
+ * (`bgHex`) and Microsoft Word shading + accent underline (`wordShdFill` / `wordUnderlineColor`).
  */
 export const PALETTE: PaletteColor[] = [
   {
     id: 0,
-    name: 'Amarillo claro',
-    bgHex: '#FDE68A',
-    borderHex: '#D97706',
-    activeBgHex: '#FCD34D',
-    textHex: '#78350F',
-    wordShdFill: 'FDE68A',
+    name: 'Amarillo vivo',
+    bgHex: '#FDE047',
+    borderHex: '#CA8A04',
+    activeBgHex: '#FACC15',
+    textHex: '#713F12',
+    wordShdFill: 'FDE047',
+    wordUnderlineColor: 'CA8A04',
     wordHighlight: 'yellow',
   },
   {
     id: 1,
     name: 'Azul cielo',
     bgHex: '#93C5FD',
-    borderHex: '#2563EB',
+    borderHex: '#1D4ED8',
     activeBgHex: '#60A5FA',
     textHex: '#1E3A8A',
     wordShdFill: '93C5FD',
+    wordUnderlineColor: '1D4ED8',
     wordHighlight: 'cyan',
   },
   {
     id: 2,
     name: 'Verde menta',
     bgHex: '#86EFAC',
-    borderHex: '#059669',
+    borderHex: '#047857',
     activeBgHex: '#4ADE80',
     textHex: '#064E3B',
     wordShdFill: '86EFAC',
+    wordUnderlineColor: '047857',
     wordHighlight: 'green',
   },
   {
     id: 3,
     name: 'Rosa claro',
     bgHex: '#F9A8D4',
-    borderHex: '#DB2777',
+    borderHex: '#BE185D',
     activeBgHex: '#F472B6',
     textHex: '#831843',
     wordShdFill: 'F9A8D4',
+    wordUnderlineColor: 'BE185D',
     wordHighlight: 'magenta',
   },
   {
     id: 4,
-    name: 'Lavanda',
-    bgHex: '#C4B5FD',
-    borderHex: '#7C3AED',
-    activeBgHex: '#A78BFA',
-    textHex: '#4C1D95',
-    wordShdFill: 'C4B5FD',
-    wordHighlight: 'lightGray',
-  },
-  {
-    id: 5,
     name: 'Melocotón',
     bgHex: '#FDBA74',
-    borderHex: '#EA580C',
+    borderHex: '#C2410C',
     activeBgHex: '#FB923C',
     textHex: '#7C2D12',
     wordShdFill: 'FDBA74',
+    wordUnderlineColor: 'C2410C',
     wordHighlight: 'darkYellow',
+  },
+  {
+    id: 5,
+    name: 'Lavanda',
+    bgHex: '#C4B5FD',
+    borderHex: '#6D28D9',
+    activeBgHex: '#A78BFA',
+    textHex: '#4C1D95',
+    wordShdFill: 'C4B5FD',
+    wordUnderlineColor: '6D28D9',
+    wordHighlight: 'lightGray',
   },
   {
     id: 6,
     name: 'Turquesa',
     bgHex: '#5EEAD4',
-    borderHex: '#0D9488',
+    borderHex: '#0F766E',
     activeBgHex: '#2DD4BF',
     textHex: '#134E4A',
     wordShdFill: '5EEAD4',
+    wordUnderlineColor: '0F766E',
     wordHighlight: 'cyan',
   },
   {
     id: 7,
     name: 'Coral',
-    bgHex: '#FDA4AF',
-    borderHex: '#E11D48',
-    activeBgHex: '#FB7185',
-    textHex: '#881337',
-    wordShdFill: 'FDA4AF',
+    bgHex: '#FCA5A5',
+    borderHex: '#B91C1C',
+    activeBgHex: '#F87171',
+    textHex: '#7F1D1D',
+    wordShdFill: 'FCA5A5',
+    wordUnderlineColor: 'B91C1C',
     wordHighlight: 'red',
   },
   {
     id: 8,
     name: 'Lima',
     bgHex: '#BEF264',
-    borderHex: '#65A30D',
+    borderHex: '#4D7C0F',
     activeBgHex: '#A3E635',
     textHex: '#365314',
     wordShdFill: 'BEF264',
+    wordUnderlineColor: '4D7C0F',
     wordHighlight: 'green',
   },
   {
     id: 9,
     name: 'Índigo claro',
     bgHex: '#A5B4FC',
-    borderHex: '#4F46E5',
+    borderHex: '#4338CA',
     activeBgHex: '#818CF8',
     textHex: '#312E81',
     wordShdFill: 'A5B4FC',
+    wordUnderlineColor: '4338CA',
     wordHighlight: 'blue',
   },
 ];
