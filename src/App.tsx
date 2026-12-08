@@ -12,9 +12,11 @@ import {
 } from './nlp/lemmatizerEs';
 import { analyzeDocumentRepetitions } from './nlp/repetitionEngine';
 import {
-  loadStopwords,
-  resetStopwords,
-  saveStopwords,
+  buildActiveStopwordsSet,
+  clearAllStopwordsState,
+  loadStopwordsState,
+  saveStopwordsState,
+  StopwordsState,
 } from './nlp/stopwordsEs';
 import { applyWordEditToDocx } from './docx/docxEditor';
 import { parseDocxBytes } from './docx/docxParser';
@@ -54,7 +56,8 @@ export function App() {
   const [parsedDoc, setParsedDoc] = useState<ParsedDocument | null>(null);
   const [undoStack, setUndoStack] = useState<ParsedDocument[]>([]);
   const [config, setConfig] = useState<AnalysisConfig>(DEFAULT_CONFIG);
-  const [stopwords, setStopwords] = useState<Set<string>>(() => loadStopwords());
+  const [stopwordsState, setStopwordsState] = useState<StopwordsState>(() => loadStopwordsState());
+  const stopwords = useMemo(() => buildActiveStopwordsSet(stopwordsState), [stopwordsState]);
   const [exportOptions, setExportOptions] = useState<ExportOptions>(DEFAULT_EXPORT_OPTIONS);
 
   const [focusMode, setFocusMode] = useState<boolean>(true);
@@ -230,13 +233,13 @@ export function App() {
     setIgnoredKeys(new Set());
   }, []);
 
-  const handleUpdateStopwords = useCallback((next: Set<string>) => {
-    setStopwords(next);
-    saveStopwords(next);
+  const handleUpdateStopwordsState = useCallback((next: StopwordsState) => {
+    setStopwordsState(next);
+    saveStopwordsState(next);
   }, []);
 
-  const handleResetStopwords = useCallback(() => {
-    setStopwords(resetStopwords());
+  const handleClearAllStopwords = useCallback(() => {
+    setStopwordsState(clearAllStopwordsState());
   }, []);
 
   const showTimedNotice = useCallback((message: string) => {
@@ -490,9 +493,10 @@ export function App() {
 
       {showStopwordsModal && (
         <StopwordsModal
-          stopwords={stopwords}
-          onUpdateStopwords={handleUpdateStopwords}
-          onResetDefaults={handleResetStopwords}
+          state={stopwordsState}
+          activeCount={stopwords.size}
+          onUpdateState={handleUpdateStopwordsState}
+          onClearAll={handleClearAllStopwords}
           onClose={() => setShowStopwordsModal(false)}
         />
       )}

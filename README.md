@@ -15,7 +15,7 @@ Aplicación web local, privada y fácil de usar para analizar manuscritos de Mic
    - **Detectar:**
      - **Completo (palabras + lemas + raíces)** *(por defecto)*: detecta en una única pasada coincidencias exactas, verbos irregulares (*fui / iba / ir*, *hice / hecho / hacer*), plurales, pronombres enclíticos (*mirándolo → mirar*) y familias léxicas (*caminar / caminante / camino*) sin duplicar marcas.
      - **Solo palabras exactas**: coincidencia literal sin distinguir mayúsculas/minúsculas.
-   - **Palabras vacías:** Pulsa *Palabras vacías* para añadir o quitar artículos, preposiciones o muletillas concretas que no quieras marcar.
+   - **Palabras vacías:** Empieza vacía por defecto (`0` palabras excluidas) para que decidas qué excluir. Pulsa *Palabras vacías* para activar o desactivar categorías gramaticales completas (*Artículos*, *Preposiciones*, *Conjunciones*, *Pronombres*, *Determinantes*, *Adverbios*, *Verbos auxiliares*), ajustar palabras concretas o añadir términos en **«Personalizadas»**. Tus cambios se guardan automáticamente en el navegador y puedes vaciar toda la lista en cualquier momento.
 4. **Revisar y corregir directamente:**
    - En **Modo Enfoque** (activo por defecto), haz clic en cualquier palabra repetida del texto o en el panel derecho para iluminar **únicamente sus parejas**, navegar entre ellas (*Anterior / Siguiente*), **reemplazar la palabra directamente** desde la caja de edición rápida o ignorar falsos positivos antes de exportar.
    - También puedes hacer clic sobre **cualquier otra palabra** del manuscrito para modificarla, y deshacer cambios en cualquier momento con **Deshacer** (`Ctrl+Z`).
@@ -52,9 +52,9 @@ Aplicación web local, privada y fácil de usar para analizar manuscritos de Mic
     ├── nlp/                     # Motor lingüístico español y detección de repeticiones
     │   ├── lemmatizerEs.ts      # Cargador del diccionario, enclíticos y resolución de lemas/raíces
     │   ├── snowballEs.ts        # Implementación en TypeScript del stemmer Snowball español
-    │   ├── stopwordsEs.ts       # Lista editable de palabras vacías con guardado en localStorage
+    │   ├── stopwordsEs.ts       # Catálogo por categorías, palabras personalizadas y persistencia localStorage
     │   ├── repetitionEngine.ts  # Tokenizador, segmentador de oraciones y motor unificado de grupos
-    │   └── __tests__/           # Pruebas unitarias del lematizador y motor de repeticiones
+    │   └── __tests__/           # Pruebas unitarias (lematizador, stopwords y motor de repeticiones)
     ├── docx/                    # Lectura, edición en vivo y exportación OOXML sin pérdida de formato
     │   ├── xmlDom.ts            # Adaptador XML unificado (navegador y Node) y utilidades OOXML
     │   ├── docxParser.ts        # Lector de párrafos, estilos básicos y mapa exacto de caracteres
@@ -65,7 +65,7 @@ Aplicación web local, privada y fácil de usar para analizar manuscritos de Mic
     │   ├── ControlBar.tsx       # Barra superior de archivo, ámbito, modo, Deshacer y descarga
     │   ├── DocumentPreview.tsx  # Vista del manuscrito con Modo Enfoque y edición rápida en línea
     │   ├── RepetitionSidebar.tsx# Panel lateral de grupos activos e ignorados
-    │   └── StopwordsModal.tsx   # Ventana modal para gestionar palabras vacías
+    │   └── StopwordsModal.tsx   # Gestor por categorías, personalizadas, vaciado total y persistencia
     └── sample/
         └── sampleDocx.ts        # Generador en memoria del manuscrito .docx de ejemplo
 ```

@@ -6,7 +6,7 @@ import { DOMParser as NodeDOMParser, XMLSerializer as NodeXMLSerializer } from '
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createLemmatizerFromText, SpanishLemmatizer } from '../../nlp/lemmatizerEs';
 import { analyzeDocumentRepetitions } from '../../nlp/repetitionEngine';
-import { createDefaultStopwordsSet } from '../../nlp/stopwordsEs';
+import { createAllCatalogStopwordsSet } from '../../nlp/stopwordsEs';
 import { PALETTE } from '../../types';
 import { applyWordEditToDocx } from '../docxEditor';
 import { exportAnnotatedDocx } from '../docxExporter';
@@ -99,7 +99,7 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
     const analysis = analyzeDocumentRepetitions(
       parsedInput.paragraphs,
       lemmatizer,
-      createDefaultStopwordsSet(),
+      createAllCatalogStopwordsSet(),
       {
         scopeMode: 'paragraph',
         sentenceWindow: 3,
@@ -181,7 +181,7 @@ describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native c
 
   it('edits bold and split-run words directly in .docx, recalculates repetitions, and preserves formatting on export', async () => {
     const inputBytes = await buildRichSpanishTestDocx();
-    const stopwords = createDefaultStopwordsSet();
+    const stopwords = createAllCatalogStopwordsSet();
     let doc = await parseDocxBytes('novela.docx', inputBytes);
 
     let analysis = analyzeDocumentRepetitions(doc.paragraphs, lemmatizer, stopwords, {

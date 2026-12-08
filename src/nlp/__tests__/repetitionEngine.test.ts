@@ -5,7 +5,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AnalysisConfig, DocParagraph, PALETTE } from '../../types';
 import { createLemmatizerFromText, SpanishLemmatizer } from '../lemmatizerEs';
 import { analyzeDocumentRepetitions, splitSpanishSentenceSpans } from '../repetitionEngine';
-import { createDefaultStopwordsSet } from '../stopwordsEs';
+import {
+  createAllCatalogStopwordsSet,
+  createCategoryStopwordsSet,
+} from '../stopwordsEs';
 
 let lemmatizer: SpanishLemmatizer;
 
@@ -35,7 +38,7 @@ beforeAll(() => {
 });
 
 describe('Spanish repetition engine (unified + exact modes)', () => {
-  const stopwords = createDefaultStopwordsSet();
+  const stopwords = createAllCatalogStopwordsSet();
 
   it('splits Spanish sentences while respecting abbreviations like Sr., Dr., etc.', () => {
     const text =
@@ -177,6 +180,34 @@ describe('Spanish repetition engine (unified + exact modes)', () => {
     });
     expect(threshold3Res.groups.length).toBe(1);
     expect(threshold3Res.groups[0].occurrences.length).toBe(3);
+  });
+
+  it('detects functional repetitions when stopwords list is empty, and filters them when categories are activated', () => {
+    const paras = makeParagraphs(['Para el niño y para la ventana, era la casa y el árbol.']);
+
+    // With empty stopwords, "para", "el", "la", "y" are all detected
+    const emptyRes = analyzeDocumentRepetitions(paras, lemmatizer, new Set(), {
+      scopeMode: 'paragraph',
+      sentenceWindow: 2,
+      wordWindow: 50,
+      minOccurrences: 2,
+      detectionMode: 'unified',
+      minWordLength: 1,
+    });
+    expect(emptyRes.groups.map((g) => g.key)).toContain('para');
+    expect(emptyRes.groups.map((g) => g.key)).toContain('el');
+
+    // Activate only articles + prepositions: "el", "la", "para" disappear, while "y" stays detected
+    const catStopwords = createCategoryStopwordsSet(['articles', 'prepositions']);
+    const filteredRes = analyzeDocumentRepetitions(paras, lemmatizer, catStopwords, {
+      scopeMode: 'paragraph',
+      sentenceWindow: 2,
+      wordWindow: 50,
+      minOccurrences: 2,
+      detectionMode: 'unified',
+      minWordLength: 1,
+    });
+    expect(filteredRes.groups.map((g) => g.key)).toEqual(['y']);
   });
 
   it('excludes stopwords in both surface and lemma forms', () => {

@@ -856,3 +856,122 @@ select {
   color: var(--text-muted);
   font-size: 0.86rem;
 }
+
+/* Categorized Stopwords Modal */
+.stopwords-modal-panel {
+  max-width: 780px;
+}
+
+.stopwords-empty-banner {
+  background: var(--bg-app);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.stopwords-sections-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stopword-section-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stopword-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stopword-section-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.stopword-section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+}
+
+.stopword-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.stopword-status-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+}
+
+.stopword-status-pill.inactive {
+  background: var(--bg-subtle);
+  color: var(--text-soft);
+  border-color: var(--border-soft);
+}
+
+.stopword-status-pill.partial {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+.stopword-status-pill.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: #9ec5b8;
+}
+
+.stopword-chips-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--bg-subtle);
+}
+
+.word-chip-btn {
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.word-chip-active {
+  background: var(--accent-soft);
+  border-color: #9ec5b8;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.word-chip-inactive {
+  background: #ffffff;
+  border-color: var(--border-soft);
+  color: var(--text-muted);
+}
+
+.word-chip-inactive:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-app);
+  color: var(--text-main);
+}
