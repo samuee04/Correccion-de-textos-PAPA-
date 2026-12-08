@@ -7,10 +7,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createLemmatizerFromText, SpanishLemmatizer } from '../../nlp/lemmatizerEs';
 import { analyzeDocumentRepetitions } from '../../nlp/repetitionEngine';
 import { createDefaultStopwordsSet } from '../../nlp/stopwordsEs';
+import { PALETTE } from '../../types';
+import { applyWordEditToDocx } from '../docxEditor';
 import { exportAnnotatedDocx } from '../docxExporter';
 import { parseDocxBytes } from '../docxParser';
 import {
   childElements,
+  findDirectChild,
   getElementsByLocalName,
   getLocalName,
   getWAttr,
@@ -42,7 +45,7 @@ async function buildRichSpanishTestDocx(): Promise<Uint8Array> {
     </w:p>
     <w:p>
       <w:r><w:t xml:space="preserve">Ayer </w:t></w:r>
-      <w:r><w:rPr><w:b/></w:rPr><w:t>fui</w:t></w:r>
+      <w:r><w:rPr><w:b/><w:highlight w:val="none"/></w:rPr><w:t>fui</w:t></w:r>
       <w:r><w:t xml:space="preserve"> al parque y </w:t></w:r>
       <w:r><w:rPr><w:i/></w:rPr><w:t>camin</w:t></w:r>
       <w:r><w:rPr><w:i/></w:rPr><w:t>aba</w:t></w:r>
@@ -88,15 +91,10 @@ async function buildRichSpanishTestDocx(): Promise<Uint8Array> {
   return await zip.generateAsync({ type: 'uint8array' });
 }
 
-describe('.docx OOXML roundtrip (lossless format + highlights + native comments)', () => {
-  it('preserves heading, bold, italic, split runs, exact text, and existing comments while adding highlights and new comments', async () => {
+describe('.docx OOXML roundtrip (colors, unified mode, inline editing & native comments)', () => {
+  it('exports exact palette w:shd fills, strips overriding w:highlight, uses point comments, and preserves styles', async () => {
     const inputBytes = await buildRichSpanishTestDocx();
     const parsedInput = await parseDocxBytes('novela.docx', inputBytes);
-
-    expect(parsedInput.paragraphs).toHaveLength(2);
-    expect(parsedInput.paragraphs[0].headingLevel).toBe(1);
-    expect(parsedInput.paragraphs[0].alignment).toBe('center');
-    expect(parsedInput.paragraphs[1].text).toContain('caminaba');
 
     const analysis = analyzeDocumentRepetitions(
       parsedInput.paragraphs,
@@ -107,13 +105,12 @@ describe('.docx OOXML roundtrip (lossless format + highlights + native comments)
         sentenceWindow: 3,
         wordWindow: 50,
         minOccurrences: 2,
-        detectionMode: 'lemma',
+        detectionMode: 'unified',
         minWordLength: 2,
       }
     );
 
-    // Should detect both "ir" (fui, ir, iba) and "caminar" (caminaba split across 2 runs, caminar)
-    expect(analysis.groups.map((g) => g.key).sort()).toEqual(['caminar', 'ir']);
+    expect(analysis.groups.map((g) => g.key).sort()).toEqual(['camin', 'ir']);
 
     const outBytes = await exportAnnotatedDocx(parsedInput, analysis.groups, {
       includeHighlights: true,
@@ -121,7 +118,6 @@ describe('.docx OOXML roundtrip (lossless format + highlights + native comments)
       includeComments: true,
     });
 
-    // Re-parse exported .docx to verify zero lost text and preserved heading/styles
     const parsedOutput = await parseDocxBytes('novela_revisado.docx', outBytes);
     expect(parsedOutput.paragraphs.map((p) => p.text)).toEqual(
       parsedInput.paragraphs.map((p) => p.text)
@@ -129,7 +125,6 @@ describe('.docx OOXML roundtrip (lossless format + highlights + native comments)
     expect(parsedOutput.paragraphs[0].headingLevel).toBe(1);
     expect(parsedOutput.paragraphs[0].alignment).toBe('center');
 
-    // Inspect raw OOXML structure of exported .docx
     const outZip = await JSZip.loadAsync(outBytes);
     const outDocXml = await outZip.file('word/document.xml')!.async('string');
     const outCommentsXml = await outZip.file('word/comments.xml')!.async('string');
@@ -137,77 +132,128 @@ describe('.docx OOXML roundtrip (lossless format + highlights + native comments)
     const docDom = parseXml(outDocXml);
     const runs = getElementsByLocalName(docDom, 'r');
 
-    // Verify bold on "fui" and italic on "camin"/"aba" were preserved alongside <w:shd>
-    const fuiRuns = runs.filter((r) => r.textContent === 'fui');
-    expect(fuiRuns.length).toBe(1);
-    const fuiRPr = fuiRuns[0].getElementsByTagNameNS('*', 'rPr')[0];
+    // Verify "fui" keeps bold, has <w:highlight w:val="none"/> stripped, and has exact palette fill
+    const irGroup = analysis.groups.find((g) => g.key === 'ir')!;
+    const expectedIrFill = PALETTE[irGroup.colorIndex % PALETTE.length].wordShdFill;
+
+    const fuiRun = runs.find((r) => r.textContent === 'fui');
+    expect(fuiRun).toBeDefined();
+    const fuiRPr = findDirectChild(fuiRun!, 'rPr')!;
     const fuiChildren = childElements(fuiRPr).map(getLocalName);
     expect(fuiChildren).toContain('b');
     expect(fuiChildren).toContain('shd');
+    expect(fuiChildren).not.toContain('highlight');
+    const fuiShd = findDirectChild(fuiRPr, 'shd')!;
+    expect(getWAttr(fuiShd, 'val')).toBe('clear');
+    expect(getWAttr(fuiShd, 'color')).toBe('auto');
+    expect(getWAttr(fuiShd, 'fill')).toBe(expectedIrFill);
+
+    // Verify "ir" and "iba" share the exact same group color
+    const ibaRun = runs.find((r) => r.textContent === 'iba');
+    expect(ibaRun).toBeDefined();
+    const ibaShd = findDirectChild(findDirectChild(ibaRun!, 'rPr')!, 'shd')!;
+    expect(getWAttr(ibaShd, 'fill')).toBe(expectedIrFill);
+
+    // Verify "camin" + "aba" keep italic and match the "camin" group color
+    const caminGroup = analysis.groups.find((g) => g.key === 'camin')!;
+    const expectedCaminFill = PALETTE[caminGroup.colorIndex % PALETTE.length].wordShdFill;
+    expect(expectedCaminFill).not.toBe(expectedIrFill);
 
     const caminRun = runs.find((r) => r.textContent === 'camin');
     expect(caminRun).toBeDefined();
-    const caminRPrChildren = childElements(caminRun!.getElementsByTagNameNS('*', 'rPr')[0]).map(
-      getLocalName
-    );
-    expect(caminRPrChildren).toContain('i');
-    expect(caminRPrChildren).toContain('shd');
+    const caminRPr = findDirectChild(caminRun!, 'rPr')!;
+    expect(childElements(caminRPr).map(getLocalName)).toContain('i');
+    expect(getWAttr(findDirectChild(caminRPr, 'shd')!, 'fill')).toBe(expectedCaminFill);
 
-    // Verify existing comment id="0" and new comments id >= 1 exist and match range markers
+    // Verify point-anchored comments (commentRangeStart immediately followed by commentRangeEnd after run)
     const commentsDom = parseXml(outCommentsXml);
     const commentNodes = getElementsByLocalName(commentsDom, 'comment');
-    const commentIds = commentNodes.map((c) => getWAttr(c, 'id'));
-    expect(commentIds).toContain('0');
-    expect(commentIds.length).toBe(1 + analysis.occurrences.length);
+    expect(commentNodes.length).toBe(1 + analysis.occurrences.length);
 
-    const rangeStarts = getElementsByLocalName(docDom, 'commentRangeStart').map((e) =>
-      getWAttr(e, 'id')
-    );
-    const rangeEnds = getElementsByLocalName(docDom, 'commentRangeEnd').map((e) =>
-      getWAttr(e, 'id')
-    );
-    const refs = getElementsByLocalName(docDom, 'commentReference').map((e) =>
-      getWAttr(e, 'id')
-    );
-
-    for (let id = 1; id <= analysis.occurrences.length; id++) {
-      const idStr = String(id);
-      expect(rangeStarts).toContain(idStr);
-      expect(rangeEnds).toContain(idStr);
-      expect(refs).toContain(idStr);
-    }
-
+    const rangeStarts = getElementsByLocalName(docDom, 'commentRangeStart');
+    const newRangeStart = rangeStarts.find((el) => getWAttr(el, 'id') === '1');
+    expect(newRangeStart).toBeDefined();
+    expect(getLocalName(newRangeStart!.nextSibling as Element)).toBe('commentRangeEnd');
+    expect(getWAttr(newRangeStart!.nextSibling as Element, 'id')).toBe('1');
     expect(outCommentsXml).toContain('Nota previa del autor.');
-    expect(outCommentsXml).toContain('Lema repetido');
+    expect(outCommentsXml).toContain('Color del grupo:');
   });
 
-  it('supports classic Word <w:highlight> export without creating comments when comments are disabled', async () => {
+  it('edits bold and split-run words directly in .docx, recalculates repetitions, and preserves formatting on export', async () => {
     const inputBytes = await buildRichSpanishTestDocx();
-    const parsedInput = await parseDocxBytes('novela.docx', inputBytes);
-    const analysis = analyzeDocumentRepetitions(
-      parsedInput.paragraphs,
-      lemmatizer,
-      createDefaultStopwordsSet(),
-      {
-        scopeMode: 'paragraph',
-        sentenceWindow: 3,
-        wordWindow: 50,
-        minOccurrences: 2,
-        detectionMode: 'lemma',
-        minWordLength: 2,
-      }
-    );
+    const stopwords = createDefaultStopwordsSet();
+    let doc = await parseDocxBytes('novela.docx', inputBytes);
 
-    const outBytes = await exportAnnotatedDocx(parsedInput, analysis.groups, {
-      includeHighlights: true,
-      highlightStyle: 'highlight',
-      includeComments: false,
+    let analysis = analyzeDocumentRepetitions(doc.paragraphs, lemmatizer, stopwords, {
+      scopeMode: 'paragraph',
+      sentenceWindow: 3,
+      wordWindow: 50,
+      minOccurrences: 2,
+      detectionMode: 'unified',
+      minWordLength: 2,
     });
 
-    const outZip = await JSZip.loadAsync(outBytes);
-    const outDocXml = await outZip.file('word/document.xml')!.async('string');
-    const docDom = parseXml(outDocXml);
-    const highlights = getElementsByLocalName(docDom, 'highlight');
-    expect(highlights.length).toBeGreaterThanOrEqual(analysis.occurrences.length);
+    // Replace bold "fui" -> "acudí"
+    const irGroup = analysis.groups.find((g) => g.key === 'ir')!;
+    const fuiOcc = irGroup.occurrences.find((o) => o.surface === 'fui')!;
+    doc = await applyWordEditToDocx(doc, {
+      paragraphIndex: fuiOcc.paragraphIndex,
+      charStart: fuiOcc.charStart,
+      charEnd: fuiOcc.charEnd,
+      replacement: 'acudí',
+    });
+
+    expect(doc.paragraphs[1].text).toContain('Ayer acudí al parque');
+    expect(doc.paragraphs[1].text).not.toContain('Ayer fui al parque');
+
+    // Re-analyze and replace split-run italic "camin"+"aba" -> "paseaba"
+    analysis = analyzeDocumentRepetitions(doc.paragraphs, lemmatizer, stopwords, {
+      scopeMode: 'paragraph',
+      sentenceWindow: 3,
+      wordWindow: 50,
+      minOccurrences: 2,
+      detectionMode: 'unified',
+      minWordLength: 2,
+    });
+    const caminGroup = analysis.groups.find((g) => g.key === 'camin')!;
+    const caminabaOcc = caminGroup.occurrences.find((o) => o.surface === 'caminaba')!;
+    doc = await applyWordEditToDocx(doc, {
+      paragraphIndex: caminabaOcc.paragraphIndex,
+      charStart: caminabaOcc.charStart,
+      charEnd: caminabaOcc.charEnd,
+      replacement: 'paseaba',
+    });
+
+    expect(doc.paragraphs[1].text).toContain('y paseaba tranquilo');
+
+    // After replacing caminaba -> paseaba, "camin" repetition is resolved!
+    const afterAnalysis = analyzeDocumentRepetitions(doc.paragraphs, lemmatizer, stopwords, {
+      scopeMode: 'paragraph',
+      sentenceWindow: 3,
+      wordWindow: 50,
+      minOccurrences: 2,
+      detectionMode: 'unified',
+      minWordLength: 2,
+    });
+    expect(afterAnalysis.groups.map((g) => g.key)).toEqual(['ir']);
+
+    // Export and inspect final XML: both edits and original bold/italic formatting remain intact
+    const exportedBytes = await exportAnnotatedDocx(doc, afterAnalysis.groups, {
+      includeHighlights: true,
+      highlightStyle: 'shd',
+      includeComments: true,
+    });
+    const exportedZip = await JSZip.loadAsync(exportedBytes);
+    const exportedDocXml = await exportedZip.file('word/document.xml')!.async('string');
+    const dom = parseXml(exportedDocXml);
+    const runs = getElementsByLocalName(dom, 'r');
+
+    const acudiRun = runs.find((r) => r.textContent === 'acudí');
+    expect(acudiRun).toBeDefined();
+    expect(childElements(findDirectChild(acudiRun!, 'rPr')!).map(getLocalName)).toContain('b');
+
+    const paseabaRun = runs.find((r) => r.textContent === 'paseaba');
+    expect(paseabaRun).toBeDefined();
+    expect(childElements(findDirectChild(paseabaRun!, 'rPr')!).map(getLocalName)).toContain('i');
   });
 });

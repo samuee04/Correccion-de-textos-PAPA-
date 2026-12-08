@@ -122,3 +122,13 @@ export function setWAttr(el: Element, attrLocalName: string, value: string): voi
 export function createWElement(doc: Document, localName: string): Element {
   return doc.createElementNS(W_NS, `w:${localName}`);
 }
+
+export function setTextContentPreservingSpaces(textEl: Element, text: string): void {
+  textEl.textContent = text;
+  if (/^\s|\s$/.test(text)) {
+    textEl.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+  } else {
+    textEl.removeAttributeNS(XML_NS, 'space');
+    textEl.removeAttribute('xml:space');
+  }
+}

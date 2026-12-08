@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, EyeOff, Ban, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Ban, Check, ChevronLeft, ChevronRight, EyeOff, Pencil, X } from 'lucide-react';
 import {
   DocParagraph,
   DocRunStyle,
   Occurrence,
   PALETTE,
   RepetitionGroup,
+  WordEditRequest,
 } from '../types';
 
 interface DocumentPreviewProps {
@@ -19,6 +20,9 @@ interface DocumentPreviewProps {
   onStepOccurrence: (delta: number) => void;
   onIgnoreGroup: (groupId: string) => void;
   onIgnoreKeyGlobally: (key: string) => void;
+  onEditWord: (edit: WordEditRequest) => Promise<void> | void;
+  isApplyingEdit: boolean;
+  lastEditNotice: string | null;
 }
 
 interface StyledSlice {
@@ -28,6 +32,15 @@ interface StyledSlice {
   style: DocRunStyle;
   occurrence: Occurrence | null;
 }
+
+interface SelectedPlainWord {
+  paragraphIndex: number;
+  charStart: number;
+  charEnd: number;
+  surface: string;
+}
+
+const PLAIN_WORD_REGEX = /\p{L}+(?:['’-]\p{L}+)*/gu;
 
 function buildParagraphSlices(
   para: DocParagraph,
@@ -43,7 +56,6 @@ function buildParagraphSlices(
     }));
   }
 
-  // Build breakpoints from both segments and occurrences
   const pointsSet = new Set<number>([0, para.text.length]);
   for (const seg of para.segments) {
     pointsSet.add(seg.charStart);
@@ -97,7 +109,13 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
   onStepOccurrence,
   onIgnoreGroup,
   onIgnoreKeyGlobally,
+  onEditWord,
+  isApplyingEdit,
+  lastEditNotice,
 }) => {
+  const [selectedPlainWord, setSelectedPlainWord] = useState<SelectedPlainWord | null>(null);
+  const [editDraft, setEditDraft] = useState<string>('');
+
   const groupById = useMemo(() => {
     const map = new Map<string, RepetitionGroup>();
     for (const g of activeGroups) {
@@ -107,6 +125,18 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
   }, [activeGroups]);
 
   const focusedGroup = focusedGroupId ? groupById.get(focusedGroupId) ?? null : null;
+  const activeOccurrence =
+    focusedGroup && focusedGroup.occurrences[activeOccurrenceIndex]
+      ? focusedGroup.occurrences[activeOccurrenceIndex]
+      : null;
+
+  // Keep draft synced with whichever occurrence or plain word is currently selected
+  useEffect(() => {
+    if (activeOccurrence) {
+      setSelectedPlainWord(null);
+      setEditDraft(activeOccurrence.surface);
+    }
+  }, [activeOccurrence]);
 
   const occsByParagraph = useMemo(() => {
     const map = new Map<number, Occurrence[]>();
@@ -128,93 +158,263 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && focusedGroupId) {
-        onClearFocus();
+      if (e.key === 'Escape') {
+        if (selectedPlainWord) setSelectedPlainWord(null);
+        if (focusedGroupId) onClearFocus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusedGroupId, onClearFocus]);
+  }, [focusedGroupId, selectedPlainWord, onClearFocus]);
 
-  const focusedOccId =
-    focusedGroup && focusedGroup.occurrences[activeOccurrenceIndex]
-      ? focusedGroup.occurrences[activeOccurrenceIndex].id
-      : null;
-
+  const focusedOccId = activeOccurrence ? activeOccurrence.id : null;
   const focusedColor = focusedGroup
     ? PALETTE[focusedGroup.colorIndex % PALETTE.length]
     : null;
 
+  const handleSubmitEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = activeOccurrence
+      ? {
+          paragraphIndex: activeOccurrence.paragraphIndex,
+          charStart: activeOccurrence.charStart,
+          charEnd: activeOccurrence.charEnd,
+          surface: activeOccurrence.surface,
+        }
+      : selectedPlainWord;
+
+    if (!target) return;
+    const trimmed = editDraft.trim();
+    if (trimmed === target.surface) return;
+
+    await onEditWord({
+      paragraphIndex: target.paragraphIndex,
+      charStart: target.charStart,
+      charEnd: target.charEnd,
+      replacement: trimmed,
+    });
+    setSelectedPlainWord(null);
+  };
+
+  const renderPlainTextWithEditableWords = (
+    slice: StyledSlice,
+    paraIndex: number,
+    sliceKeyPrefix: string
+  ): React.ReactNode => {
+    const nodes: React.ReactNode[] = [];
+    PLAIN_WORD_REGEX.lastIndex = 0;
+    let lastPos = 0;
+    let match: RegExpExecArray | null;
+    let wordCounter = 0;
+
+    while ((match = PLAIN_WORD_REGEX.exec(slice.text)) !== null) {
+      const wStart = match.index;
+      const wEnd = wStart + match[0].length;
+      if (wStart > lastPos) {
+        nodes.push(
+          <React.Fragment key={`${sliceKeyPrefix}-gap-${wordCounter}`}>
+            {renderFormattedText(slice.text.slice(lastPos, wStart), slice.style)}
+          </React.Fragment>
+        );
+      }
+
+      const absStart = slice.charStart + wStart;
+      const absEnd = slice.charStart + wEnd;
+      const surface = match[0];
+      const isSelected =
+        selectedPlainWord &&
+        selectedPlainWord.paragraphIndex === paraIndex &&
+        selectedPlainWord.charStart === absStart &&
+        selectedPlainWord.charEnd === absEnd;
+
+      nodes.push(
+        <span
+          key={`${sliceKeyPrefix}-w-${wordCounter}`}
+          role="button"
+          tabIndex={0}
+          className={`editable-word ${isSelected ? 'editable-word-selected' : ''}`}
+          title={`Haz clic para editar «${surface}»`}
+          onClick={() => {
+            onClearFocus();
+            setSelectedPlainWord({
+              paragraphIndex: paraIndex,
+              charStart: absStart,
+              charEnd: absEnd,
+              surface,
+            });
+            setEditDraft(surface);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onClearFocus();
+              setSelectedPlainWord({
+                paragraphIndex: paraIndex,
+                charStart: absStart,
+                charEnd: absEnd,
+                surface,
+              });
+              setEditDraft(surface);
+            }
+          }}
+        >
+          {renderFormattedText(surface, slice.style)}
+        </span>
+      );
+
+      lastPos = wEnd;
+      wordCounter++;
+    }
+
+    if (lastPos < slice.text.length) {
+      nodes.push(
+        <React.Fragment key={`${sliceKeyPrefix}-tail`}>
+          {renderFormattedText(slice.text.slice(lastPos), slice.style)}
+        </React.Fragment>
+      );
+    }
+
+    return nodes;
+  };
+
   return (
     <section className="manuscript-column" aria-label="Vista previa del documento">
-      {focusedGroup && focusedColor && (
+      {lastEditNotice && (
+        <div className="edit-toast" role="status">
+          <Check size={15} />
+          <span>{lastEditNotice}</span>
+        </div>
+      )}
+
+      {focusedGroup && focusedColor && activeOccurrence && (
         <div className="focus-banner" role="region" aria-label="Grupo enfocado">
-          <div className="focus-info">
-            <span
-              className="color-dot"
-              style={{ backgroundColor: focusedColor.activeBgHex, borderColor: focusedColor.borderHex }}
-            />
-            <div className="focus-meta">
-              <div>
-                <strong>«{focusedGroup.displayLabel}»</strong> · {focusedGroup.occurrences.length} apariciones ·{' '}
-                <span className="scope-badge">{focusedGroup.scopeSummary}</span>
+          <div className="focus-top-row">
+            <div className="focus-info">
+              <span
+                className="color-dot"
+                style={{ backgroundColor: focusedColor.activeBgHex, borderColor: focusedColor.borderHex }}
+              />
+              <div className="focus-meta">
+                <div>
+                  <strong>«{focusedGroup.displayLabel}»</strong> · {focusedGroup.occurrences.length} apariciones ·{' '}
+                  <span className="scope-badge">{focusedGroup.scopeSummary}</span>
+                </div>
+                <div className="focus-forms">
+                  Formas: {focusedGroup.uniqueForms.join(', ')}
+                </div>
               </div>
-              <div className="focus-forms">
-                Formas: {focusedGroup.uniqueForms.join(', ')}
-              </div>
+            </div>
+
+            <div className="focus-actions">
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => onStepOccurrence(-1)}
+                title="Ir a la aparición anterior"
+              >
+                <ChevronLeft size={15} />
+                Anterior
+              </button>
+              <span className="control-label">
+                {activeOccurrenceIndex + 1} / {focusedGroup.occurrences.length}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => onStepOccurrence(1)}
+                title="Ir a la aparición siguiente"
+              >
+                Siguiente
+                <ChevronRight size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => onIgnoreGroup(focusedGroup.id)}
+                title="Ignorar solo este grupo de repeticiones"
+              >
+                <EyeOff size={14} />
+                Ignorar grupo
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger-soft"
+                onClick={() => onIgnoreKeyGlobally(focusedGroup.key)}
+                title={`No marcar «${focusedGroup.key}» en todo el documento`}
+              >
+                <Ban size={14} />
+                Ignorar «{focusedGroup.key}» siempre
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={onClearFocus}
+                aria-label="Cerrar enfoque"
+                title="Salir del enfoque (Esc)"
+              >
+                <X size={16} />
+              </button>
             </div>
           </div>
 
-          <div className="focus-actions">
+          <form className="inline-edit-form" onSubmit={handleSubmitEdit}>
+            <Pencil size={14} className="inline-edit-icon" />
+            <label htmlFor="inline-word-edit" className="control-label">
+              Reemplazar «{activeOccurrence.surface}» por:
+            </label>
+            <input
+              id="inline-word-edit"
+              type="text"
+              className="inline-edit-input"
+              value={editDraft}
+              onChange={(e) => setEditDraft(e.target.value)}
+              disabled={isApplyingEdit}
+            />
             <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              onClick={() => onStepOccurrence(-1)}
-              title="Ir a la aparición anterior"
+              type="submit"
+              className="btn btn-sm btn-primary"
+              disabled={isApplyingEdit || editDraft.trim() === activeOccurrence.surface}
             >
-              <ChevronLeft size={15} />
-              Anterior
+              <Check size={14} />
+              {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
             </button>
-            <span className="control-label">
-              {activeOccurrenceIndex + 1} / {focusedGroup.occurrences.length}
-            </span>
+          </form>
+        </div>
+      )}
+
+      {!focusedGroup && selectedPlainWord && (
+        <div className="focus-banner" role="region" aria-label="Edición rápida de palabra">
+          <form className="inline-edit-form" style={{ width: '100%' }} onSubmit={handleSubmitEdit}>
+            <Pencil size={14} className="inline-edit-icon" />
+            <label htmlFor="inline-plain-edit" className="control-label">
+              Editar «{selectedPlainWord.surface}»:
+            </label>
+            <input
+              id="inline-plain-edit"
+              type="text"
+              className="inline-edit-input"
+              value={editDraft}
+              onChange={(e) => setEditDraft(e.target.value)}
+              autoFocus
+              disabled={isApplyingEdit}
+            />
             <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              onClick={() => onStepOccurrence(1)}
-              title="Ir a la aparición siguiente"
+              type="submit"
+              className="btn btn-sm btn-primary"
+              disabled={isApplyingEdit || editDraft.trim() === selectedPlainWord.surface}
             >
-              Siguiente
-              <ChevronRight size={15} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              onClick={() => onIgnoreGroup(focusedGroup.id)}
-              title="Ignorar solo este grupo de repeticiones"
-            >
-              <EyeOff size={14} />
-              Ignorar grupo
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-danger-soft"
-              onClick={() => onIgnoreKeyGlobally(focusedGroup.key)}
-              title={`No marcar «${focusedGroup.key}» en todo el documento`}
-            >
-              <Ban size={14} />
-              Ignorar «{focusedGroup.key}» siempre
+              <Check size={14} />
+              {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              onClick={onClearFocus}
-              aria-label="Cerrar enfoque"
-              title="Salir del enfoque (Esc)"
+              onClick={() => setSelectedPlainWord(null)}
+              aria-label="Cancelar edición"
             >
-              <X size={16} />
+              <X size={15} />
             </button>
-          </div>
+          </form>
         </div>
       )}
 
@@ -241,15 +441,19 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
           };
 
           const children = slices.map((slice, idx) => {
-            const formatted = renderFormattedText(slice.text, slice.style);
             const occ = slice.occurrence;
             if (!occ) {
-              return <React.Fragment key={idx}>{formatted}</React.Fragment>;
+              return (
+                <React.Fragment key={`p${para.index}-s${idx}`}>
+                  {renderPlainTextWithEditableWords(slice, para.index, `p${para.index}-s${idx}`)}
+                </React.Fragment>
+              );
             }
 
+            const formatted = renderFormattedText(slice.text, slice.style);
             const group = groupById.get(occ.groupId);
             if (!group) {
-              return <React.Fragment key={idx}>{formatted}</React.Fragment>;
+              return <React.Fragment key={`p${para.index}-s${idx}`}>{formatted}</React.Fragment>;
             }
 
             const color = PALETTE[group.colorIndex % PALETTE.length];
@@ -284,11 +488,15 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
                   .filter(Boolean)
                   .join(' ')}
                 style={tokenStyle}
-                title={`«${group.displayLabel}» (${group.occurrences.length} veces) — Haz clic para enfocar sus parejas`}
-                onClick={() => onSelectGroup(group.id, Math.max(0, occIdxInGroup))}
+                title={`«${group.displayLabel}» (${group.occurrences.length} veces) — Haz clic para enfocar y editar`}
+                onClick={() => {
+                  setSelectedPlainWord(null);
+                  onSelectGroup(group.id, Math.max(0, occIdxInGroup));
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
+                    setSelectedPlainWord(null);
                     onSelectGroup(group.id, Math.max(0, occIdxInGroup));
                   }
                 }}

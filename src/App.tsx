@@ -4,6 +4,7 @@ import {
   AnalysisConfig,
   ExportOptions,
   ParsedDocument,
+  WordEditRequest,
 } from './types';
 import {
   loadBrowserSpanishLemmatizer,
@@ -15,6 +16,7 @@ import {
   resetStopwords,
   saveStopwords,
 } from './nlp/stopwordsEs';
+import { applyWordEditToDocx } from './docx/docxEditor';
 import { parseDocxBytes } from './docx/docxParser';
 import {
   buildRevisedFileName,
@@ -32,7 +34,7 @@ const DEFAULT_CONFIG: AnalysisConfig = {
   sentenceWindow: 3,
   wordWindow: 60,
   minOccurrences: 2,
-  detectionMode: 'lemma',
+  detectionMode: 'unified',
   minWordLength: 2,
 };
 
@@ -50,6 +52,7 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [parsedDoc, setParsedDoc] = useState<ParsedDocument | null>(null);
+  const [undoStack, setUndoStack] = useState<ParsedDocument[]>([]);
   const [config, setConfig] = useState<AnalysisConfig>(DEFAULT_CONFIG);
   const [stopwords, setStopwords] = useState<Set<string>>(() => loadStopwords());
   const [exportOptions, setExportOptions] = useState<ExportOptions>(DEFAULT_EXPORT_OPTIONS);
@@ -64,6 +67,8 @@ export function App() {
   const [showStopwordsModal, setShowStopwordsModal] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [isApplyingEdit, setIsApplyingEdit] = useState<boolean>(false);
+  const [lastEditNotice, setLastEditNotice] = useState<string | null>(null);
 
   const loadDictionary = useCallback(() => {
     setDictStatus('loading');
@@ -92,6 +97,8 @@ export function App() {
     try {
       const parsed = await parseDocxBytes(fileName, bytes);
       setParsedDoc(parsed);
+      setUndoStack([]);
+      setLastEditNotice(null);
       setFocusedGroupId(null);
       setActiveOccurrenceIndex(0);
       setIgnoredGroupIds(new Set());
@@ -232,6 +239,69 @@ export function App() {
     setStopwords(resetStopwords());
   }, []);
 
+  const showTimedNotice = useCallback((message: string) => {
+    setLastEditNotice(message);
+    setTimeout(() => {
+      setLastEditNotice((current) => (current === message ? null : current));
+    }, 3500);
+  }, []);
+
+  const handleEditWord = useCallback(
+    async (edit: WordEditRequest) => {
+      if (!parsedDoc) return;
+      setIsApplyingEdit(true);
+      setErrorMessage(null);
+      try {
+        const previousSurface =
+          parsedDoc.paragraphs[edit.paragraphIndex]?.text.slice(edit.charStart, edit.charEnd) ?? '';
+        const updatedDoc = await applyWordEditToDocx(parsedDoc, edit);
+        setUndoStack((prev) => [...prev.slice(-49), parsedDoc]);
+        setParsedDoc(updatedDoc);
+        setFocusedGroupId(null);
+        setActiveOccurrenceIndex(0);
+        if (edit.replacement) {
+          showTimedNotice(`Texto actualizado: «${previousSurface}» → «${edit.replacement}»`);
+        } else {
+          showTimedNotice(`Palabra «${previousSurface}» eliminada`);
+        }
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'No se pudo aplicar la edición en el documento.'
+        );
+      } finally {
+        setIsApplyingEdit(false);
+      }
+    },
+    [parsedDoc, showTimedNotice]
+  );
+
+  const handleUndoEdit = useCallback(() => {
+    setUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const previousDoc = prev[prev.length - 1];
+      setParsedDoc(previousDoc);
+      setFocusedGroupId(null);
+      setActiveOccurrenceIndex(0);
+      showTimedNotice('Última edición deshecha');
+      return prev.slice(0, -1);
+    });
+  }, [showTimedNotice]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (undoStack.length > 0) {
+          e.preventDefault();
+          handleUndoEdit();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undoStack.length, handleUndoEdit]);
+
   const handleDownloadDocx = async () => {
     if (!parsedDoc) return;
     setIsExporting(true);
@@ -280,6 +350,8 @@ export function App() {
         onDownloadDocx={handleDownloadDocx}
         isExporting={isExporting}
         activeGroupCount={activeGroups.length}
+        undoCount={undoStack.length}
+        onUndoEdit={handleUndoEdit}
       />
 
       {errorMessage && (
@@ -365,14 +437,14 @@ export function App() {
 
           <div className="feature-pills">
             <div className="feature-pill">
-              <strong>Lematización española completa</strong>
-              Detecta verbos irregulares (<em>fui / iba / ir</em>, <em>hice / hecho</em>),
-              plurales y pronombres enclíticos.
+              <strong>Detección unificada en una pasada</strong>
+              Detecta palabras exactas, verbos irregulares (<em>fui / iba / ir</em>) y familias
+              léxicas (<em>caminar / caminante</em>) sin duplicar marcas.
             </div>
             <div className="feature-pill">
-              <strong>Sin saturación visual</strong>
-              Haz clic en una palabra en Modo Enfoque para iluminar solo sus parejas e ignorar
-              falsos positivos.
+              <strong>Edición directa y sin saturación</strong>
+              Haz clic en cualquier palabra para corregirla al instante, enfocar sus parejas o
+              ignorar falsos positivos antes de exportar.
             </div>
             <div className="feature-pill">
               <strong>Formato Word intacto</strong>
@@ -396,6 +468,9 @@ export function App() {
             onStepOccurrence={handleStepOccurrence}
             onIgnoreGroup={handleIgnoreGroup}
             onIgnoreKeyGlobally={handleIgnoreKeyGlobally}
+            onEditWord={handleEditWord}
+            isApplyingEdit={isApplyingEdit}
+            lastEditNotice={lastEditNotice}
           />
 
           <RepetitionSidebar

@@ -155,6 +155,12 @@ export const RepetitionSidebar: React.FC<RepetitionSidebarProps> = ({
         {displayedGroups.map((group) => {
           const color = PALETTE[group.colorIndex % PALETTE.length];
           const isSelected = focusedGroupId === group.id && tab === 'active';
+          const matchKindLabel =
+            group.matchKind === 'exact'
+              ? 'Exacta'
+              : group.matchKind === 'lemma'
+                ? 'Lema'
+                : 'Raíz';
 
           return (
             <div
@@ -172,7 +178,10 @@ export const RepetitionSidebar: React.FC<RepetitionSidebarProps> = ({
                   />
                   <span>{group.displayLabel}</span>
                 </div>
-                <span className="group-count-badge">{group.occurrences.length}×</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                  <span className="match-kind-pill">{matchKindLabel}</span>
+                  <span className="group-count-badge">{group.occurrences.length}×</span>
+                </div>
               </div>
 
               <div className="group-card-forms">

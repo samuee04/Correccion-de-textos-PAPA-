@@ -393,10 +393,84 @@ select {
   padding: 10px 14px;
   box-shadow: var(--shadow-md);
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.focus-top-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.inline-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--bg-subtle);
+}
+
+.inline-edit-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.inline-edit-input {
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 0.88rem;
+  min-width: 170px;
+  flex: 1;
+  max-width: 260px;
+}
+
+.inline-edit-input:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.edit-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #9ec5b8;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.editable-word {
+  border-radius: 3px;
+  cursor: text;
+  transition: background-color 0.12s;
+}
+
+.editable-word:hover {
+  background-color: rgba(47, 93, 80, 0.08);
+}
+
+.editable-word-selected {
+  background-color: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.match-kind-pill {
+  background: var(--bg-app);
+  border: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
 }
 
 @media (min-width: 1100px) and (min-height: 760px) {

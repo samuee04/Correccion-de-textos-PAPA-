@@ -1,6 +1,7 @@
 import {
   AnalysisConfig,
   DocParagraph,
+  MatchKind,
   Occurrence,
   PALETTE,
   RepetitionGroup,
@@ -166,28 +167,40 @@ export function tokenizeDocument(
 }
 
 function getKeyForToken(token: TokenizedWord, mode: AnalysisConfig['detectionMode']): string {
-  switch (mode) {
-    case 'exact':
-      return token.normalized;
-    case 'lemma':
-      return token.lemma;
-    case 'root':
-      return token.root;
+  if (mode === 'exact') {
+    return token.normalized;
   }
+  // Unified single-pass key:
+  // Use Snowball lexical root when >= 4 chars (unifies caminar/caminaba/caminante/camino),
+  // and full lemma when root < 4 chars (unifies fui/iba/ir, hice/hecho/hacer, luz/luces,
+  // casa/casas without falsely colliding short stems like casa vs caso -> "cas").
+  return token.root.length >= 4 ? token.root : token.lemma;
+}
+
+function inferMatchKind(cluster: TokenizedWord[]): MatchKind {
+  const uniqueNormalized = new Set(cluster.map((t) => t.normalized));
+  if (uniqueNormalized.size <= 1) {
+    return 'exact';
+  }
+  const uniqueLemmas = new Set(cluster.map((t) => t.lemma));
+  if (uniqueLemmas.size <= 1) {
+    return 'lemma';
+  }
+  return 'root';
 }
 
 function buildDisplayLabel(
   key: string,
   cluster: TokenizedWord[],
-  mode: AnalysisConfig['detectionMode']
+  matchKind: MatchKind
 ): string {
-  if (mode === 'exact') {
-    return key;
+  if (matchKind === 'exact') {
+    return cluster[0].normalized;
   }
-  if (mode === 'lemma') {
-    return key;
+  if (matchKind === 'lemma') {
+    return cluster[0].lemma;
   }
-  // For root mode, display the most frequent lemma (or shortest) plus stem hint if helpful
+  // Root match with multiple lemmas: display the most frequent (tie-break shortest) lemma + root hint
   const lemmaCounts = new Map<string, number>();
   for (const tok of cluster) {
     lemmaCounts.set(tok.lemma, (lemmaCounts.get(tok.lemma) ?? 0) + 1);
@@ -198,7 +211,7 @@ function buildDisplayLabel(
     return a[0].localeCompare(b[0], 'es');
   })[0][0];
 
-  return bestLemma === key ? key : `${bestLemma} (raíz «${key}»)`;
+  return bestLemma === key ? key : `${bestLemma} (raíz «${key}-»)`;
 }
 
 function buildScopeSummary(cluster: TokenizedWord[], config: AnalysisConfig): string {
@@ -370,11 +383,14 @@ export function analyzeDocumentRepetitions(
         groupId,
       }));
 
+      const matchKind = inferMatchKind(cluster);
+
       groups.push({
         id: groupId,
         key,
-        displayLabel: buildDisplayLabel(key, cluster, config.detectionMode),
+        displayLabel: buildDisplayLabel(key, cluster, matchKind),
         detectionMode: config.detectionMode,
+        matchKind,
         colorIndex: 0,
         occurrences,
         uniqueForms: [...uniqueFormsMap.values()],

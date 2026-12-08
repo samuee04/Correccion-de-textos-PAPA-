@@ -34,11 +34,12 @@ beforeAll(() => {
   lemmatizer = createLemmatizerFromText(tsvText);
 });
 
-describe('Spanish repetition engine', () => {
+describe('Spanish repetition engine (unified + exact modes)', () => {
   const stopwords = createDefaultStopwordsSet();
 
   it('splits Spanish sentences while respecting abbreviations like Sr., Dr., etc.', () => {
-    const text = 'El Sr. García visitó al Dr. López, etc. Luego volvió a casa. ¿Qué pasó después? ¡Nada!';
+    const text =
+      'El Sr. García visitó al Dr. López, etc. Luego volvió a casa. ¿Qué pasó después? ¡Nada!';
     const spans = splitSpanishSentenceSpans(text);
     expect(spans.length).toBe(3);
     expect(text.slice(spans[0].start, spans[0].end)).toBe(
@@ -46,56 +47,85 @@ describe('Spanish repetition engine', () => {
     );
   });
 
-  it('detects irregular verb repetitions in lemma mode within a paragraph', () => {
+  it('detects exact words, irregular lemmas, and lexical roots in a single unified pass without duplicate marks', () => {
     const paras = makeParagraphs([
-      'Ayer fui al mercado. Más tarde iba hacia la plaza y decidí ir al teatro.',
+      'Ayer fui al mercado viejo y viejo era el puente. Más tarde iba con luces y otra luz al caminante que decidió caminar por el camino e ir al teatro.',
     ]);
     const config: AnalysisConfig = {
       scopeMode: 'paragraph',
       sentenceWindow: 2,
       wordWindow: 50,
       minOccurrences: 2,
-      detectionMode: 'lemma',
+      detectionMode: 'unified',
       minWordLength: 2,
     };
 
     const result = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, config);
+
+    // 1) Exact match: viejo / viejo
+    const viejoGroup = result.groups.find((g) => g.uniqueForms.includes('viejo'));
+    expect(viejoGroup).toBeDefined();
+    expect(viejoGroup!.matchKind).toBe('exact');
+    expect(viejoGroup!.occurrences).toHaveLength(2);
+
+    // 2) Irregular verb lemma match: fui / iba / ir
     const irGroup = result.groups.find((g) => g.key === 'ir');
     expect(irGroup).toBeDefined();
+    expect(irGroup!.matchKind).toBe('lemma');
     expect(irGroup!.occurrences.map((o) => o.surface)).toEqual(['fui', 'iba', 'ir']);
+
+    // 3) Plural noun lemma match: luces / luz
+    const luzGroup = result.groups.find((g) => g.key === 'luz');
+    expect(luzGroup).toBeDefined();
+    expect(luzGroup!.matchKind).toBe('lemma');
+    expect(luzGroup!.occurrences.map((o) => o.surface)).toEqual(['luces', 'luz']);
+
+    // 4) Lexical root match: caminante / caminar / camino
+    const caminGroup = result.groups.find((g) => g.key === 'camin');
+    expect(caminGroup).toBeDefined();
+    expect(caminGroup!.matchKind).toBe('root');
+    expect(caminGroup!.occurrences.map((o) => o.surface)).toEqual([
+      'caminante',
+      'caminar',
+      'camino',
+    ]);
+
+    // Ensure every occurrence span is strictly unique (no overlapping duplicate marks)
+    const spanSet = new Set(result.occurrences.map((o) => `${o.paragraphIndex}:${o.charStart}-${o.charEnd}`));
+    expect(spanSet.size).toBe(result.occurrences.length);
   });
 
-  it('respects exact vs lemma vs root detection modes', () => {
+  it('does not falsely merge short 3-letter stems like casa vs caso in unified mode, while grouping casa/casas', () => {
+    const paras = makeParagraphs(['La casa tenía otras casas, pero ese caso era distinto.']);
+    const result = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, {
+      scopeMode: 'paragraph',
+      sentenceWindow: 3,
+      wordWindow: 50,
+      minOccurrences: 2,
+      detectionMode: 'unified',
+      minWordLength: 2,
+    });
+
+    expect(result.groups).toHaveLength(1);
+    expect(result.groups[0].key).toBe('casa');
+    expect(result.groups[0].occurrences.map((o) => o.surface)).toEqual(['casa', 'casas']);
+  });
+
+  it('supports exact-only mode when selected', () => {
     const paras = makeParagraphs([
       'La casa vieja tenía luz. Otras luces iluminaban la vieja plaza del caminante que empezó a caminar.',
     ]);
 
-    const exactCfg: AnalysisConfig = {
+    const exactRes = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, {
       scopeMode: 'paragraph',
       sentenceWindow: 2,
       wordWindow: 50,
       minOccurrences: 2,
       detectionMode: 'exact',
       minWordLength: 2,
-    };
-    const exactRes = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, exactCfg);
+    });
     expect(exactRes.groups.map((g) => g.key)).toEqual(['vieja']);
-
-    const lemmaRes = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, {
-      ...exactCfg,
-      detectionMode: 'lemma',
-    });
-    expect(lemmaRes.groups.map((g) => g.key).sort()).toEqual(['luz', 'viejo']);
-
-    const rootRes = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, {
-      ...exactCfg,
-      detectionMode: 'root',
-    });
-    const hasCaminarRoot = rootRes.groups.some(
-      (g) => g.occurrences.some((o) => o.surface === 'caminante') &&
-             g.occurrences.some((o) => o.surface === 'caminar')
-    );
-    expect(hasCaminarRoot).toBe(true);
+    expect(exactRes.groups[0].matchKind).toBe('exact');
   });
 
   it('supports N-sentence sliding window across paragraph boundaries', () => {
@@ -108,17 +138,14 @@ describe('Spanish repetition engine', () => {
       'Aquella montaña parecía eterna.',
     ]);
 
-    const cfgWindow2: AnalysisConfig = {
+    const res = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, {
       scopeMode: 'sentences',
       sentenceWindow: 3,
       wordWindow: 50,
       minOccurrences: 2,
       detectionMode: 'exact',
       minWordLength: 2,
-    };
-
-    const res = analyzeDocumentRepetitions(paras, lemmatizer, stopwords, cfgWindow2);
-    // Sentences 0 and 2 are delta=2 (within 3-sentence window), while sentence 5 is delta=3 (separate)
+    });
     expect(res.groups.length).toBe(1);
     expect(res.groups[0].key).toBe('montaña');
     expect(res.groups[0].occurrences.length).toBe(2);
@@ -159,7 +186,7 @@ describe('Spanish repetition engine', () => {
       sentenceWindow: 2,
       wordWindow: 50,
       minOccurrences: 2,
-      detectionMode: 'lemma',
+      detectionMode: 'unified',
       minWordLength: 2,
     });
     expect(res.groups).toHaveLength(0);
@@ -185,7 +212,6 @@ describe('Spanish repetition engine', () => {
       expect(c).toBeLessThan(PALETTE.length);
     }
 
-    // Check strictly non-overlapping occurrences
     for (let i = 1; i < res.occurrences.length; i++) {
       const prev = res.occurrences[i - 1];
       const curr = res.occurrences[i];

@@ -14,15 +14,16 @@ import {
   createWElement,
   CT_NS,
   findDirectChild,
+  findDirectChildren,
   getElementsByLocalName,
   getLocalName,
   getWAttr,
   parseXml,
   RELS_NS,
   serializeXml,
+  setTextContentPreservingSpaces,
   setWAttr,
   W_NS,
-  XML_NS,
 } from './xmlDom';
 
 /**
@@ -104,30 +105,25 @@ function applyHighlightToRun(
     runEl.insertBefore(rPr, runEl.firstChild);
   }
 
+  // Always strip both prior <w:highlight> and <w:shd> because OOXML §17.3.2.15
+  // specifies that <w:highlight> (even w:val="none") supersedes <w:shd>.
+  for (const prevHighlight of findDirectChildren(rPr, 'highlight')) {
+    rPr.removeChild(prevHighlight);
+  }
+  for (const prevShd of findDirectChildren(rPr, 'shd')) {
+    rPr.removeChild(prevShd);
+  }
+
   if (options.highlightStyle === 'highlight') {
-    const existingHighlight = findDirectChild(rPr, 'highlight');
-    if (existingHighlight) rPr.removeChild(existingHighlight);
     const hl = createWElement(doc, 'highlight');
     setWAttr(hl, 'val', paletteColor.wordHighlight);
     insertInRPrOrder(rPr, hl);
   } else {
-    const existingShd = findDirectChild(rPr, 'shd');
-    if (existingShd) rPr.removeChild(existingShd);
     const shd = createWElement(doc, 'shd');
     setWAttr(shd, 'val', 'clear');
     setWAttr(shd, 'color', 'auto');
     setWAttr(shd, 'fill', paletteColor.wordShdFill);
     insertInRPrOrder(rPr, shd);
-  }
-}
-
-function setTextContentPreservingSpaces(textEl: Element, text: string): void {
-  textEl.textContent = text;
-  if (/^\s|\s$/.test(text)) {
-    textEl.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-  } else {
-    textEl.removeAttributeNS(XML_NS, 'space');
-    textEl.removeAttribute('xml:space');
   }
 }
 
@@ -252,17 +248,18 @@ function buildCommentText(group: RepetitionGroup, occ: Occurrence): string {
   const count = group.occurrences.length;
   const formsStr = group.uniqueForms.slice(0, 8).join(', ');
   const extra = group.uniqueForms.length > 8 ? ` (+${group.uniqueForms.length - 8} más)` : '';
+  const paletteColor = PALETTE[group.colorIndex % PALETTE.length];
 
   const modeLabel =
-    group.detectionMode === 'exact'
+    group.matchKind === 'exact'
       ? 'Palabra exacta repetida'
-      : group.detectionMode === 'lemma'
+      : group.matchKind === 'lemma'
         ? 'Lema repetido'
         : 'Familia léxica repetida';
 
   return (
     `${modeLabel}: «${group.displayLabel}» (${count} veces en ${group.scopeSummary}).\n` +
-    `Aparición: «${occ.surface}».\n` +
+    `Aparición: «${occ.surface}» · Color del grupo: ${paletteColor.name}.\n` +
     `Formas emparejadas: ${formsStr}${extra}.`
   );
 }
@@ -436,15 +433,14 @@ export async function exportAnnotatedDocx(
 
       if (options.includeComments && targetRuns.length > 0) {
         const commentId = commentsState.nextId++;
-        const firstRun = targetRuns[0];
         const lastRun = targetRuns[targetRuns.length - 1];
-
-        const firstParent = firstRun.parentNode;
         const lastParent = lastRun.parentNode;
-        if (firstParent && lastParent) {
+
+        if (lastParent) {
+          // Use a valid point-anchored comment immediately after the colored run so
+          // Word attaches the margin comment without painting its review overlay over w:shd.
           const rangeStart = createWElement(xmlDoc, 'commentRangeStart');
           setWAttr(rangeStart, 'id', String(commentId));
-          firstParent.insertBefore(rangeStart, firstRun);
 
           const rangeEnd = createWElement(xmlDoc, 'commentRangeEnd');
           setWAttr(rangeEnd, 'id', String(commentId));
@@ -460,6 +456,7 @@ export async function exportAnnotatedDocx(
           refRun.appendChild(refEl);
 
           const afterLast = lastRun.nextSibling;
+          lastParent.insertBefore(rangeStart, afterLast);
           lastParent.insertBefore(rangeEnd, afterLast);
           lastParent.insertBefore(refRun, afterLast);
 

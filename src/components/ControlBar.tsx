@@ -7,6 +7,7 @@ import {
   ListFilter,
   Palette,
   SlidersHorizontal,
+  Undo2,
 } from 'lucide-react';
 import {
   AnalysisConfig,
@@ -29,6 +30,8 @@ interface ControlBarProps {
   onDownloadDocx: () => void;
   isExporting: boolean;
   activeGroupCount: number;
+  undoCount: number;
+  onUndoEdit: () => void;
 }
 
 export const ControlBar: React.FC<ControlBarProps> = ({
@@ -45,6 +48,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onDownloadDocx,
   isExporting,
   activeGroupCount,
+  undoCount,
+  onUndoEdit,
 }) => {
   const [showExportMenu, setShowExportMenu] = useState(false);
 
@@ -86,6 +91,18 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               <ListFilter size={16} />
               Palabras vacías ({stopwordsCount})
             </button>
+
+            {fileName && undoCount > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onUndoEdit}
+                title="Deshacer la última edición de palabra (Ctrl+Z)"
+              >
+                <Undo2 size={16} />
+                Deshacer ({undoCount})
+              </button>
+            )}
 
             {fileName && (
               <div className="export-wrapper">
@@ -278,8 +295,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               value={config.detectionMode}
               onChange={(e) => updateConfig({ detectionMode: e.target.value as DetectionMode })}
             >
-              <option value="lemma">Palabras + lemas (verbos irregulares)</option>
-              <option value="root">Lemas + familia léxica (raíces)</option>
+              <option value="unified">Completo (palabras + lemas + raíces)</option>
               <option value="exact">Solo palabras exactas</option>
             </select>
           </div>
