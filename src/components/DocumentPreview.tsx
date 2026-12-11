@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   Check,
@@ -27,7 +27,6 @@ interface DocumentPreviewProps {
   focusMode: boolean;
   editMode: boolean;
   onToggleEditMode: () => void;
-  onEnterEditModeAtWord: (paragraphIndex: number, offset: number) => void;
   pendingCaret: PendingCaretTarget | null;
   onConsumePendingCaret: () => void;
   onDraftChange: (paragraphIndex: number, nextText: string) => void;
@@ -139,7 +138,6 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
   focusMode,
   editMode,
   onToggleEditMode,
-  onEnterEditModeAtWord,
   pendingCaret,
   onConsumePendingCaret,
   onDraftChange,
@@ -163,18 +161,6 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
 }) => {
   const [selectedPlainWord, setSelectedPlainWord] = useState<SelectedPlainWord | null>(null);
   const [editDraft, setEditDraft] = useState<string>('');
-  const clickTimerRef = useRef<number | null>(null);
-
-  const clearPendingClickTimer = () => {
-    if (clickTimerRef.current !== null) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    return () => clearPendingClickTimer();
-  }, []);
 
   const groupById = useMemo(() => {
     const map = new Map<string, RepetitionGroup>();
@@ -315,27 +301,16 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
           role="button"
           tabIndex={0}
           className={`editable-word ${isSelected ? 'editable-word-selected' : ''}`}
-          title={`Haz clic para editar «${surface}» (doble clic para escribir directamente)`}
+          title={`Haz clic para editar «${surface}»`}
           onClick={() => {
-            clearPendingClickTimer();
-            clickTimerRef.current = window.setTimeout(() => {
-              clickTimerRef.current = null;
-              onClearFocus();
-              setSelectedPlainWord({
-                paragraphIndex: paraIndex,
-                charStart: absStart,
-                charEnd: absEnd,
-                surface,
-              });
-              setEditDraft(surface);
-            }, 200);
-          }}
-          onDoubleClick={(e) => {
-            e.preventDefault();
-            clearPendingClickTimer();
-            setSelectedPlainWord(null);
             onClearFocus();
-            onEnterEditModeAtWord(paraIndex, absEnd);
+            setSelectedPlainWord({
+              paragraphIndex: paraIndex,
+              charStart: absStart,
+              charEnd: absEnd,
+              surface,
+            });
+            setEditDraft(surface);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -665,21 +640,10 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
                   .filter(Boolean)
                   .join(' ')}
                 style={tokenStyle}
-                title={`«${group.displayLabel}» (${group.occurrences.length} veces) — Haz clic para enfocar y editar (doble clic para edición directa)`}
+                title={`«${group.displayLabel}» (${group.occurrences.length} veces) — Haz clic para enfocar y editar`}
                 onClick={() => {
-                  clearPendingClickTimer();
-                  clickTimerRef.current = window.setTimeout(() => {
-                    clickTimerRef.current = null;
-                    setSelectedPlainWord(null);
-                    onSelectGroup(group.id, Math.max(0, occIdxInGroup));
-                  }, 200);
-                }}
-                onDoubleClick={(e) => {
-                  e.preventDefault();
-                  clearPendingClickTimer();
                   setSelectedPlainWord(null);
-                  onClearFocus();
-                  onEnterEditModeAtWord(para.index, slice.charEnd);
+                  onSelectGroup(group.id, Math.max(0, occIdxInGroup));
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {

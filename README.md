@@ -18,7 +18,7 @@ Pasos de uso:
 2. Ajusta si lo deseas el **Ámbito** (*Por párrafo*, *Cada N oraciones* o *Ventana de N palabras*) y el **Mínimo de repeticiones**.
 3. En **Palabras vacías** (vacía por defecto), activa las categorías gramaticales que quieras omitir (*Artículos*, *Preposiciones*, etc.) o añade palabras en **Personalizadas**; tu elección queda guardada automáticamente en tu navegador.
 4. En **Modo Enfoque**, haz clic sobre cualquier palabra marcada (o sobre cualquier palabra normal) para iluminar sus parejas, **sustituirla o eliminarla** al instante (limpiando automáticamente espacios dobles y espacios junto a signos de puntuación) o ignorar falsos positivos antes de exportar.
-5. Activa **Editar texto** (o haz **doble clic** sobre cualquier palabra) para escribir directamente sobre el manuscrito, separar párrafos con `Enter` o unirlos con `Retroceso`, manteniendo sincronizados los resaltados y el formato original del `.docx`.
+5. Activa **Editar texto** para escribir directamente sobre el manuscrito, separar párrafos con `Enter` o unirlos con `Retroceso`, manteniendo sincronizados los resaltados y el formato original del `.docx`.
 6. Pulsa **Descargar Word** (y configura si quieres **Opciones Word**, incluida la casilla **«Añadir superíndice de grupo en Word (¹, ², ³…)»**) para obtener `<tu_archivo>_revisado.docx`, donde cada comentario de grupo se ancla en su **última aparición** para que permanezca intacto si borras la primera aparición al revisar de arriba abajo.
 
 ---

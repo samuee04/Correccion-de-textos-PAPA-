@@ -341,7 +341,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               id="toggle-edit-mode-btn"
               className={`btn ${editMode ? 'btn-toggle-active' : 'btn-secondary'}`}
               onClick={onToggleEditMode}
-              title="Activa la edición directa de texto y párrafos (también puedes hacer doble clic en cualquier palabra)"
+              title="Activa la edición directa de texto y separación de párrafos"
             >
               <PenLine size={16} />
               {editMode ? 'Editando texto (activo)' : 'Editar texto'}

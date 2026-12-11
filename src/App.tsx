@@ -427,11 +427,6 @@ export function App() {
     }
   }, [editMode, enqueueMutation, flushDraftsInternal]);
 
-  const handleEnterEditModeAtWord = useCallback((paragraphIndex: number, offset: number) => {
-    setEditMode(true);
-    setPendingCaret({ paragraphIndex, offset });
-  }, []);
-
   const handleSplitParagraph = useCallback(
     (paragraphIndex: number, splitOffset: number, currentText: string) => {
       void enqueueMutation(async () => {
@@ -898,7 +893,6 @@ export function App() {
             focusMode={focusMode}
             editMode={editMode}
             onToggleEditMode={() => void handleToggleEditMode()}
-            onEnterEditModeAtWord={handleEnterEditModeAtWord}
             pendingCaret={pendingCaret}
             onConsumePendingCaret={() => setPendingCaret(null)}
             onDraftChange={handleDraftChange}
