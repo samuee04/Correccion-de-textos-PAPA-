@@ -361,187 +361,236 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
         </div>
       )}
 
-      {editMode && (
-        <div className="edit-mode-banner" role="status">
-          <div className="edit-mode-banner-text">
-            <PenLine size={15} />
-            <span>
-              <strong>Edición directa activa:</strong> escribe libremente o pulsa <kbd>Enter</kbd>{' '}
-              para separar párrafos; los resaltados se actualizan solos mientras escribes.
-            </span>
-          </div>
-          <div className="edit-mode-banner-actions">
-            <span className="scope-badge">
-              {hasPendingDrafts || isApplyingEdit ? 'Sincronizando...' : 'Sincronizado'}
-            </span>
-            <button
-              type="button"
-              className="btn btn-sm btn-secondary"
-              onClick={onToggleEditMode}
-            >
-              Salir de edición
-            </button>
-          </div>
-        </div>
-      )}
+      <div className="manuscript-dock-slot">
+        {focusedGroup && focusedColor && activeOccurrence ? (
+          <div className="manuscript-dock-card" role="region" aria-label="Grupo enfocado">
+            <div className="focus-top-row">
+              <div className="focus-info">
+                <span
+                  className="color-dot"
+                  style={{
+                    backgroundColor: focusedColor.activeBgHex,
+                    borderColor: focusedColor.borderHex,
+                  }}
+                />
+                <div className="focus-meta">
+                  <div>
+                    <strong>«{focusedGroup.displayLabel}»</strong> ·{' '}
+                    {focusedGroup.occurrences.length} apariciones ·{' '}
+                    <span className="scope-badge">{focusedGroup.scopeSummary}</span>
+                  </div>
+                  <div
+                    className="focus-forms"
+                    title={`Formas: ${focusedGroup.uniqueForms.join(', ')}`}
+                  >
+                    Formas: {focusedGroup.uniqueForms.join(', ')}
+                  </div>
+                </div>
+              </div>
 
-      {focusedGroup && focusedColor && activeOccurrence && (
-        <div className="focus-banner" role="region" aria-label="Grupo enfocado">
-          <div className="focus-top-row">
-            <div className="focus-info">
-              <span
-                className="color-dot"
-                style={{ backgroundColor: focusedColor.activeBgHex, borderColor: focusedColor.borderHex }}
-              />
-              <div className="focus-meta">
-                <div>
-                  <strong>«{focusedGroup.displayLabel}»</strong> · {focusedGroup.occurrences.length} apariciones ·{' '}
-                  <span className="scope-badge">{focusedGroup.scopeSummary}</span>
-                </div>
-                <div className="focus-forms">
-                  Formas: {focusedGroup.uniqueForms.join(', ')}
-                </div>
+              <div className="focus-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => onStepOccurrence(-1)}
+                  title="Ir a la aparición anterior"
+                >
+                  <ChevronLeft size={15} />
+                  Anterior
+                </button>
+                <span className="control-label">
+                  {activeOccurrenceIndex + 1} / {focusedGroup.occurrences.length}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => onStepOccurrence(1)}
+                  title="Ir a la aparición siguiente"
+                >
+                  Siguiente
+                  <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => onIgnoreGroup(focusedGroup.id)}
+                  title="Ignorar solo este grupo de repeticiones"
+                >
+                  <EyeOff size={14} />
+                  Ignorar grupo
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger-soft"
+                  onClick={() => onIgnoreKeyGlobally(focusedGroup.key)}
+                  title={`No marcar «${focusedGroup.key}» en todo el documento`}
+                >
+                  <Ban size={14} />
+                  Ignorar «{focusedGroup.key}» siempre
+                </button>
+                {editMode && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={onToggleEditMode}
+                  >
+                    Salir de edición
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={onClearFocus}
+                  aria-label="Cerrar enfoque"
+                  title="Salir del enfoque (Esc)"
+                >
+                  <X size={16} />
+                </button>
               </div>
             </div>
 
-            <div className="focus-actions">
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={() => onStepOccurrence(-1)}
-                title="Ir a la aparición anterior"
-              >
-                <ChevronLeft size={15} />
-                Anterior
-              </button>
-              <span className="control-label">
-                {activeOccurrenceIndex + 1} / {focusedGroup.occurrences.length}
-              </span>
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={() => onStepOccurrence(1)}
-                title="Ir a la aparición siguiente"
-              >
-                Siguiente
-                <ChevronRight size={15} />
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={() => onIgnoreGroup(focusedGroup.id)}
-                title="Ignorar solo este grupo de repeticiones"
-              >
-                <EyeOff size={14} />
-                Ignorar grupo
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-danger-soft"
-                onClick={() => onIgnoreKeyGlobally(focusedGroup.key)}
-                title={`No marcar «${focusedGroup.key}» en todo el documento`}
-              >
-                <Ban size={14} />
-                Ignorar «{focusedGroup.key}» siempre
-              </button>
+            <form className="inline-edit-form" onSubmit={handleSubmitEdit}>
+              <Pencil size={14} className="inline-edit-icon" />
+              <label htmlFor="inline-word-edit" className="control-label">
+                Reemplazar «{activeOccurrence.surface}» por:
+              </label>
+              <input
+                id="inline-word-edit"
+                type="text"
+                className="inline-edit-input"
+                value={editDraft}
+                onChange={(e) => setEditDraft(e.target.value)}
+                disabled={isApplyingEdit}
+              />
+              <div className="inline-edit-actions">
+                <button
+                  type="submit"
+                  className="btn btn-sm btn-primary"
+                  disabled={isApplyingEdit || editDraft.trim() === activeOccurrence.surface}
+                >
+                  <Check size={14} />
+                  {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
+                </button>
+                <button
+                  type="button"
+                  id="delete-focused-word-btn"
+                  className="btn btn-sm btn-danger-soft"
+                  disabled={isApplyingEdit}
+                  onClick={handleDeleteTargetWord}
+                  title="Eliminar esta palabra limpiando espacios sobrantes"
+                >
+                  <Trash2 size={14} />
+                  Eliminar palabra
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : selectedPlainWord ? (
+          <div
+            className="manuscript-dock-card"
+            role="region"
+            aria-label="Edición rápida de palabra"
+          >
+            <div className="focus-top-row">
+              <div className="focus-info">
+                <Pencil size={15} className="inline-edit-icon" />
+                <div className="focus-meta">
+                  <div>
+                    <strong>Palabra seleccionada: «{selectedPlainWord.surface}»</strong>
+                  </div>
+                  <div className="focus-forms">
+                    Puedes sustituirla por otra palabra o eliminarla limpiando espacios.
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                onClick={onClearFocus}
-                aria-label="Cerrar enfoque"
-                title="Salir del enfoque (Esc)"
+                onClick={() => setSelectedPlainWord(null)}
+                aria-label="Cancelar edición"
+                title="Cerrar selección (Esc)"
               >
                 <X size={16} />
               </button>
             </div>
+
+            <form className="inline-edit-form" onSubmit={handleSubmitEdit}>
+              <Pencil size={14} className="inline-edit-icon" />
+              <label htmlFor="inline-plain-edit" className="control-label">
+                Editar «{selectedPlainWord.surface}»:
+              </label>
+              <input
+                id="inline-plain-edit"
+                type="text"
+                className="inline-edit-input"
+                value={editDraft}
+                onChange={(e) => setEditDraft(e.target.value)}
+                autoFocus={!editMode}
+                disabled={isApplyingEdit}
+              />
+              <div className="inline-edit-actions">
+                <button
+                  type="submit"
+                  className="btn btn-sm btn-primary"
+                  disabled={isApplyingEdit || editDraft.trim() === selectedPlainWord.surface}
+                >
+                  <Check size={14} />
+                  {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
+                </button>
+                <button
+                  type="button"
+                  id="delete-plain-word-btn"
+                  className="btn btn-sm btn-danger-soft"
+                  disabled={isApplyingEdit}
+                  onClick={handleDeleteTargetWord}
+                  title="Eliminar esta palabra limpiando espacios sobrantes"
+                >
+                  <Trash2 size={14} />
+                  Eliminar palabra
+                </button>
+              </div>
+            </form>
           </div>
-
-          <form className="inline-edit-form" onSubmit={handleSubmitEdit}>
-            <Pencil size={14} className="inline-edit-icon" />
-            <label htmlFor="inline-word-edit" className="control-label">
-              Reemplazar «{activeOccurrence.surface}» por:
-            </label>
-            <input
-              id="inline-word-edit"
-              type="text"
-              className="inline-edit-input"
-              value={editDraft}
-              onChange={(e) => setEditDraft(e.target.value)}
-              disabled={isApplyingEdit}
-            />
-            <div className="inline-edit-actions">
-              <button
-                type="submit"
-                className="btn btn-sm btn-primary"
-                disabled={isApplyingEdit || editDraft.trim() === activeOccurrence.surface}
-              >
-                <Check size={14} />
-                {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
-              </button>
-              <button
-                type="button"
-                id="delete-focused-word-btn"
-                className="btn btn-sm btn-danger-soft"
-                disabled={isApplyingEdit}
-                onClick={handleDeleteTargetWord}
-                title="Eliminar esta palabra limpiando espacios sobrantes"
-              >
-                <Trash2 size={14} />
-                Eliminar palabra
-              </button>
+        ) : editMode ? (
+          <div
+            className="manuscript-dock-card manuscript-dock-card-editing"
+            role="status"
+          >
+            <div className="focus-top-row">
+              <div className="edit-mode-banner-text">
+                <PenLine size={15} />
+                <span>
+                  <strong>Edición directa activa</strong>
+                </span>
+              </div>
+              <div className="edit-mode-banner-actions">
+                <span className="scope-badge">
+                  {hasPendingDrafts || isApplyingEdit ? 'Sincronizando...' : 'Sincronizado'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={onToggleEditMode}
+                >
+                  Salir de edición
+                </button>
+              </div>
             </div>
-          </form>
-        </div>
-      )}
-
-      {!focusedGroup && selectedPlainWord && (
-        <div className="focus-banner" role="region" aria-label="Edición rápida de palabra">
-          <form className="inline-edit-form" style={{ width: '100%' }} onSubmit={handleSubmitEdit}>
-            <Pencil size={14} className="inline-edit-icon" />
-            <label htmlFor="inline-plain-edit" className="control-label">
-              Editar «{selectedPlainWord.surface}»:
-            </label>
-            <input
-              id="inline-plain-edit"
-              type="text"
-              className="inline-edit-input"
-              value={editDraft}
-              onChange={(e) => setEditDraft(e.target.value)}
-              autoFocus={!editMode}
-              disabled={isApplyingEdit}
-            />
-            <div className="inline-edit-actions">
-              <button
-                type="submit"
-                className="btn btn-sm btn-primary"
-                disabled={isApplyingEdit || editDraft.trim() === selectedPlainWord.surface}
-              >
-                <Check size={14} />
-                {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
-              </button>
-              <button
-                type="button"
-                id="delete-plain-word-btn"
-                className="btn btn-sm btn-danger-soft"
-                disabled={isApplyingEdit}
-                onClick={handleDeleteTargetWord}
-                title="Eliminar esta palabra limpiando espacios sobrantes"
-              >
-                <Trash2 size={14} />
-                Eliminar palabra
-              </button>
+            <div className="dock-helper-line">
+              Escribe libremente, pulsa <kbd>Enter</kbd> para separar párrafos o{' '}
+              <kbd>Retroceso</kbd> al inicio para unirlos; los resaltados se actualizan solos.
             </div>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={() => setSelectedPlainWord(null)}
-              aria-label="Cancelar edición"
-            >
-              <X size={15} />
-            </button>
-          </form>
-        </div>
-      )}
+          </div>
+        ) : (
+          <div className="manuscript-dock-card manuscript-dock-card-idle">
+            <div className="dock-idle-title">Panel rápido de revisión</div>
+            <div className="dock-helper-line">
+              Haz clic en cualquier palabra del texto para sustituirla, eliminarla o enfocar sus
+              repeticiones. Activa <strong>Editar texto</strong> arriba para escribir directamente.
+            </div>
+          </div>
+        )}
+      </div>
 
       <article className={`manuscript-paper ${editMode ? 'manuscript-paper-editing' : ''}`}>
         {paragraphs.map((para) => {
@@ -647,13 +696,13 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
                 title={`«${group.displayLabel}» (${group.occurrences.length} veces) — Haz clic para enfocar y editar`}
                 onClick={() => {
                   setSelectedPlainWord(null);
-                  onSelectGroup(group.id, Math.max(0, occIdxInGroup));
+                  onSelectGroup(group.id, Math.max(0, occIdxInGroup), false);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     setSelectedPlainWord(null);
-                    onSelectGroup(group.id, Math.max(0, occIdxInGroup));
+                    onSelectGroup(group.id, Math.max(0, occIdxInGroup), false);
                   }
                 }}
               >
