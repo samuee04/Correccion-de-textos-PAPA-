@@ -449,12 +449,20 @@ export async function exportAnnotatedDocx(
 
   const groupMap = new Map<string, RepetitionGroup>();
   const groupOrderMap = new Map<string, number>();
-  const firstOccurrenceIdByGroup = new Map<string, string>();
+  const lastOccurrenceIdByGroup = new Map<string, string>();
   activeGroups.forEach((g, idx) => {
     groupMap.set(g.id, g);
     groupOrderMap.set(g.id, idx + 1);
     if (g.occurrences.length > 0) {
-      firstOccurrenceIdByGroup.set(g.id, g.occurrences[0].id);
+      const sortedInDocOrder = [...g.occurrences].sort((a, b) =>
+        a.paragraphIndex !== b.paragraphIndex
+          ? a.paragraphIndex - b.paragraphIndex
+          : a.charStart - b.charStart
+      );
+      lastOccurrenceIdByGroup.set(
+        g.id,
+        sortedInDocOrder[sortedInDocOrder.length - 1].id
+      );
     }
   });
 
@@ -522,14 +530,15 @@ export async function exportAnnotatedDocx(
         const firstParent = firstRun.parentNode;
         const lastParent = lastRun.parentNode;
         const groupOrder = groupOrderMap.get(group.id) ?? 1;
-        const isFirstOccurrenceOfGroup = firstOccurrenceIdByGroup.get(group.id) === occ.id;
+        const isLastOccurrenceOfGroup = lastOccurrenceIdByGroup.get(group.id) === occ.id;
 
         if (firstParent && lastParent) {
           const afterLast = lastRun.nextSibling;
 
-          if (options.includeComments && isFirstOccurrenceOfGroup) {
+          if (options.includeComments && isLastOccurrenceOfGroup) {
             const commentId = commentsState.nextId++;
-            // Wrap strictly the first occurrence's runs so the rest of the group stays free of comment boxes
+            // Wrap strictly the last occurrence's runs so reviewing top-to-bottom and deleting
+            // earlier occurrences keeps the comment intact on the final occurrence
             const rangeStart = createWElement(xmlDoc, 'commentRangeStart');
             setWAttr(rangeStart, 'id', String(commentId));
             firstParent.insertBefore(rangeStart, firstRun);

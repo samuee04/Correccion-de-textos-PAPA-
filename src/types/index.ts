@@ -49,6 +49,17 @@ export interface WordEditRequest {
   charStart: number;
   charEnd: number;
   replacement: string;
+  cleanupSpacing?: boolean;
+}
+
+export interface ParagraphTextEditRequest {
+  paragraphIndex: number;
+  newText: string;
+}
+
+export interface PendingCaretTarget {
+  paragraphIndex: number;
+  offset: number;
 }
 
 export interface Occurrence {

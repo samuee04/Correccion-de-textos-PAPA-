@@ -15,6 +15,7 @@ export interface ParagraphTextLeaf {
   charStart: number;
   charEnd: number;
   textEl: Element | null;
+  nodeEl: Element;
   runEl: Element;
   style: DocRunStyle;
 }
@@ -88,6 +89,7 @@ export function collectParagraphLeaves(pEl: Element): ParagraphTextLeaf[] {
             charStart: cursor,
             charEnd: cursor + text.length,
             textEl: child,
+            nodeEl: child,
             runEl,
             style,
           });
@@ -100,6 +102,7 @@ export function collectParagraphLeaves(pEl: Element): ParagraphTextLeaf[] {
           charStart: cursor,
           charEnd: cursor + 1,
           textEl: null,
+          nodeEl: child,
           runEl,
           style,
         });
@@ -111,6 +114,7 @@ export function collectParagraphLeaves(pEl: Element): ParagraphTextLeaf[] {
           charStart: cursor,
           charEnd: cursor + 1,
           textEl: null,
+          nodeEl: child,
           runEl,
           style,
         });
@@ -122,6 +126,7 @@ export function collectParagraphLeaves(pEl: Element): ParagraphTextLeaf[] {
           charStart: cursor,
           charEnd: cursor + 1,
           textEl: null,
+          nodeEl: child,
           runEl,
           style,
         });

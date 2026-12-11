@@ -1,21 +1,56 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Ban, Check, ChevronLeft, ChevronRight, EyeOff, Pencil, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Ban,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  Pencil,
+  PenLine,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   DocParagraph,
   DocRunStyle,
   Occurrence,
   PALETTE,
+  PendingCaretTarget,
   RepetitionGroup,
   WordEditRequest,
 } from '../types';
+import { EditableParagraph } from './EditableParagraph';
 
 interface DocumentPreviewProps {
   paragraphs: DocParagraph[];
   activeGroups: RepetitionGroup[];
   focusMode: boolean;
+  editMode: boolean;
+  onToggleEditMode: () => void;
+  onEnterEditModeAtWord: (paragraphIndex: number, offset: number) => void;
+  pendingCaret: PendingCaretTarget | null;
+  onConsumePendingCaret: () => void;
+  onDraftChange: (paragraphIndex: number, nextText: string) => void;
+  onCommitParagraph: (paragraphIndex: number) => void;
+  onSplitParagraph: (
+    paragraphIndex: number,
+    splitOffset: number,
+    currentText: string
+  ) => void;
+  onMergeWithPrevious: (paragraphIndex: number, currentText: string) => void;
+  onMergeNextIntoCurrent: (paragraphIndex: number, currentText: string) => void;
+  onPasteMultiLine: (
+    paragraphIndex: number,
+    replaceStart: number,
+    replaceEnd: number,
+    currentText: string,
+    lines: string[]
+  ) => void;
+  onNavigateParagraphEdge: (targetParagraphIndex: number, edge: 'start' | 'end') => void;
+  hasPendingDrafts: boolean;
   focusedGroupId: string | null;
   activeOccurrenceIndex: number;
-  onSelectGroup: (groupId: string, occIndex?: number) => void;
+  onSelectGroup: (groupId: string, occIndex?: number, shouldScroll?: boolean) => void;
   onClearFocus: () => void;
   onStepOccurrence: (delta: number) => void;
   onIgnoreGroup: (groupId: string) => void;
@@ -25,7 +60,7 @@ interface DocumentPreviewProps {
   lastEditNotice: string | null;
 }
 
-interface StyledSlice {
+export interface StyledSlice {
   text: string;
   charStart: number;
   charEnd: number;
@@ -33,16 +68,16 @@ interface StyledSlice {
   occurrence: Occurrence | null;
 }
 
-interface SelectedPlainWord {
+export interface SelectedPlainWord {
   paragraphIndex: number;
   charStart: number;
   charEnd: number;
   surface: string;
 }
 
-const PLAIN_WORD_REGEX = /\p{L}+(?:['’-]\p{L}+)*/gu;
+export const PLAIN_WORD_REGEX = /\p{L}+(?:['’-]\p{L}+)*/gu;
 
-function buildParagraphSlices(
+export function buildParagraphSlices(
   para: DocParagraph,
   paraOccurrences: Occurrence[]
 ): StyledSlice[] {
@@ -102,6 +137,19 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
   paragraphs,
   activeGroups,
   focusMode,
+  editMode,
+  onToggleEditMode,
+  onEnterEditModeAtWord,
+  pendingCaret,
+  onConsumePendingCaret,
+  onDraftChange,
+  onCommitParagraph,
+  onSplitParagraph,
+  onMergeWithPrevious,
+  onMergeNextIntoCurrent,
+  onPasteMultiLine,
+  onNavigateParagraphEdge,
+  hasPendingDrafts,
   focusedGroupId,
   activeOccurrenceIndex,
   onSelectGroup,
@@ -115,6 +163,18 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
 }) => {
   const [selectedPlainWord, setSelectedPlainWord] = useState<SelectedPlainWord | null>(null);
   const [editDraft, setEditDraft] = useState<string>('');
+  const clickTimerRef = useRef<number | null>(null);
+
+  const clearPendingClickTimer = () => {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearPendingClickTimer();
+  }, []);
 
   const groupById = useMemo(() => {
     const map = new Map<string, RepetitionGroup>();
@@ -192,6 +252,28 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
       charStart: target.charStart,
       charEnd: target.charEnd,
       replacement: trimmed,
+      cleanupSpacing: trimmed === '',
+    });
+    setSelectedPlainWord(null);
+  };
+
+  const handleDeleteTargetWord = async () => {
+    const target = activeOccurrence
+      ? {
+          paragraphIndex: activeOccurrence.paragraphIndex,
+          charStart: activeOccurrence.charStart,
+          charEnd: activeOccurrence.charEnd,
+        }
+      : selectedPlainWord;
+
+    if (!target) return;
+
+    await onEditWord({
+      paragraphIndex: target.paragraphIndex,
+      charStart: target.charStart,
+      charEnd: target.charEnd,
+      replacement: '',
+      cleanupSpacing: true,
     });
     setSelectedPlainWord(null);
   };
@@ -233,16 +315,27 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
           role="button"
           tabIndex={0}
           className={`editable-word ${isSelected ? 'editable-word-selected' : ''}`}
-          title={`Haz clic para editar «${surface}»`}
+          title={`Haz clic para editar «${surface}» (doble clic para escribir directamente)`}
           onClick={() => {
+            clearPendingClickTimer();
+            clickTimerRef.current = window.setTimeout(() => {
+              clickTimerRef.current = null;
+              onClearFocus();
+              setSelectedPlainWord({
+                paragraphIndex: paraIndex,
+                charStart: absStart,
+                charEnd: absEnd,
+                surface,
+              });
+              setEditDraft(surface);
+            }, 200);
+          }}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            clearPendingClickTimer();
+            setSelectedPlainWord(null);
             onClearFocus();
-            setSelectedPlainWord({
-              paragraphIndex: paraIndex,
-              charStart: absStart,
-              charEnd: absEnd,
-              surface,
-            });
-            setEditDraft(surface);
+            onEnterEditModeAtWord(paraIndex, absEnd);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -283,6 +376,30 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
         <div className="edit-toast" role="status">
           <Check size={15} />
           <span>{lastEditNotice}</span>
+        </div>
+      )}
+
+      {editMode && (
+        <div className="edit-mode-banner" role="status">
+          <div className="edit-mode-banner-text">
+            <PenLine size={15} />
+            <span>
+              <strong>Edición directa activa:</strong> escribe libremente, pulsa <kbd>Enter</kbd>{' '}
+              para separar párrafos o haz clic en una palabra para sustituirla o eliminarla.
+            </span>
+          </div>
+          <div className="edit-mode-banner-actions">
+            <span className="scope-badge">
+              {hasPendingDrafts || isApplyingEdit ? 'Sincronizando...' : 'Sincronizado'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={onToggleEditMode}
+            >
+              Salir de edición
+            </button>
+          </div>
         </div>
       )}
 
@@ -370,14 +487,27 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
               onChange={(e) => setEditDraft(e.target.value)}
               disabled={isApplyingEdit}
             />
-            <button
-              type="submit"
-              className="btn btn-sm btn-primary"
-              disabled={isApplyingEdit || editDraft.trim() === activeOccurrence.surface}
-            >
-              <Check size={14} />
-              {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
-            </button>
+            <div className="inline-edit-actions">
+              <button
+                type="submit"
+                className="btn btn-sm btn-primary"
+                disabled={isApplyingEdit || editDraft.trim() === activeOccurrence.surface}
+              >
+                <Check size={14} />
+                {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
+              </button>
+              <button
+                type="button"
+                id="delete-focused-word-btn"
+                className="btn btn-sm btn-danger-soft"
+                disabled={isApplyingEdit}
+                onClick={handleDeleteTargetWord}
+                title="Eliminar esta palabra limpiando espacios sobrantes"
+              >
+                <Trash2 size={14} />
+                Eliminar palabra
+              </button>
+            </div>
           </form>
         </div>
       )}
@@ -395,17 +525,30 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
               className="inline-edit-input"
               value={editDraft}
               onChange={(e) => setEditDraft(e.target.value)}
-              autoFocus
+              autoFocus={!editMode}
               disabled={isApplyingEdit}
             />
-            <button
-              type="submit"
-              className="btn btn-sm btn-primary"
-              disabled={isApplyingEdit || editDraft.trim() === selectedPlainWord.surface}
-            >
-              <Check size={14} />
-              {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
-            </button>
+            <div className="inline-edit-actions">
+              <button
+                type="submit"
+                className="btn btn-sm btn-primary"
+                disabled={isApplyingEdit || editDraft.trim() === selectedPlainWord.surface}
+              >
+                <Check size={14} />
+                {isApplyingEdit ? 'Aplicando...' : 'Aplicar'}
+              </button>
+              <button
+                type="button"
+                id="delete-plain-word-btn"
+                className="btn btn-sm btn-danger-soft"
+                disabled={isApplyingEdit}
+                onClick={handleDeleteTargetWord}
+                title="Eliminar esta palabra limpiando espacios sobrantes"
+              >
+                <Trash2 size={14} />
+                Eliminar palabra
+              </button>
+            </div>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
@@ -418,13 +561,47 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
         </div>
       )}
 
-      <article className="manuscript-paper">
+      <article className={`manuscript-paper ${editMode ? 'manuscript-paper-editing' : ''}`}>
         {paragraphs.map((para) => {
+          const paraOccs = occsByParagraph.get(para.index) ?? [];
+
+          if (editMode) {
+            return (
+              <EditableParagraph
+                key={para.index}
+                paragraph={para}
+                occurrences={paraOccs}
+                groupById={groupById}
+                focusMode={focusMode}
+                focusedGroupId={focusedGroupId}
+                focusedOccId={focusedOccId}
+                selectedPlainWord={selectedPlainWord}
+                pendingCaret={pendingCaret}
+                onConsumePendingCaret={onConsumePendingCaret}
+                onDraftChange={onDraftChange}
+                onCommitParagraph={onCommitParagraph}
+                onSplitParagraph={onSplitParagraph}
+                onMergeWithPrevious={onMergeWithPrevious}
+                onMergeNextIntoCurrent={onMergeNextIntoCurrent}
+                onPasteMultiLine={onPasteMultiLine}
+                onNavigateParagraphEdge={onNavigateParagraphEdge}
+                onClickOccurrence={(groupId, occIdx) => {
+                  setSelectedPlainWord(null);
+                  onSelectGroup(groupId, occIdx, false);
+                }}
+                onClickPlainWord={(word) => {
+                  onClearFocus();
+                  setSelectedPlainWord(word);
+                  setEditDraft(word.surface);
+                }}
+              />
+            );
+          }
+
           if (!para.text.trim()) {
             return <div key={para.index} className="doc-para-empty" />;
           }
 
-          const paraOccs = occsByParagraph.get(para.index) ?? [];
           const slices = buildParagraphSlices(para, paraOccs);
 
           const className =
@@ -488,10 +665,21 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
                   .filter(Boolean)
                   .join(' ')}
                 style={tokenStyle}
-                title={`«${group.displayLabel}» (${group.occurrences.length} veces) — Haz clic para enfocar y editar`}
+                title={`«${group.displayLabel}» (${group.occurrences.length} veces) — Haz clic para enfocar y editar (doble clic para edición directa)`}
                 onClick={() => {
+                  clearPendingClickTimer();
+                  clickTimerRef.current = window.setTimeout(() => {
+                    clickTimerRef.current = null;
+                    setSelectedPlainWord(null);
+                    onSelectGroup(group.id, Math.max(0, occIdxInGroup));
+                  }, 200);
+                }}
+                onDoubleClick={(e) => {
+                  e.preventDefault();
+                  clearPendingClickTimer();
                   setSelectedPlainWord(null);
-                  onSelectGroup(group.id, Math.max(0, occIdxInGroup));
+                  onClearFocus();
+                  onEnterEditModeAtWord(para.index, slice.charEnd);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {

@@ -6,6 +6,7 @@ import {
   FileUp,
   ListFilter,
   Palette,
+  PenLine,
   SlidersHorizontal,
   Undo2,
 } from 'lucide-react';
@@ -22,6 +23,8 @@ interface ControlBarProps {
   onConfigChange: (next: AnalysisConfig) => void;
   focusMode: boolean;
   onToggleFocusMode: () => void;
+  editMode: boolean;
+  onToggleEditMode: () => void;
   onOpenFilePicker: () => void;
   onOpenStopwords: () => void;
   stopwordsCount: number;
@@ -40,6 +43,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onConfigChange,
   focusMode,
   onToggleFocusMode,
+  editMode,
+  onToggleEditMode,
   onOpenFilePicker,
   onOpenStopwords,
   stopwordsCount,
@@ -190,7 +195,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                           })
                         }
                       />
-                      <span>Añadir 1 comentario nativo por grupo (con sus posiciones)</span>
+                      <span>Añadir 1 comentario nativo por grupo (en la última aparición, con sus posiciones)</span>
                     </label>
 
                     <label className="checkbox-row">
@@ -329,6 +334,19 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             {focusMode ? <Eye size={16} /> : <Palette size={16} />}
             {focusMode ? 'Modo Enfoque (activo)' : 'Ver todos los colores'}
           </button>
+
+          {fileName && (
+            <button
+              type="button"
+              id="toggle-edit-mode-btn"
+              className={`btn ${editMode ? 'btn-toggle-active' : 'btn-secondary'}`}
+              onClick={onToggleEditMode}
+              title="Activa la edición directa de texto y párrafos (también puedes hacer doble clic en cualquier palabra)"
+            >
+              <PenLine size={16} />
+              {editMode ? 'Editando texto (activo)' : 'Editar texto'}
+            </button>
+          )}
         </div>
       </div>
     </header>

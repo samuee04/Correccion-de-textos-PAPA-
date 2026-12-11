@@ -17,8 +17,9 @@ Pasos de uso:
 1. Arrastra tu documento Word (`.docx`) a la pantalla o pulsa **Elegir archivo .docx** (también puedes probar primero con **Probar con un texto de ejemplo**).
 2. Ajusta si lo deseas el **Ámbito** (*Por párrafo*, *Cada N oraciones* o *Ventana de N palabras*) y el **Mínimo de repeticiones**.
 3. En **Palabras vacías** (vacía por defecto), activa las categorías gramaticales que quieras omitir (*Artículos*, *Preposiciones*, etc.) o añade palabras en **Personalizadas**; tu elección queda guardada automáticamente en tu navegador.
-4. En **Modo Enfoque**, haz clic sobre cualquier palabra marcada para iluminar sus parejas, reemplazar la palabra directamente desde la caja rápida o ignorar falsos positivos antes de exportar.
-5. Pulsa **Descargar Word** (y configura si quieres **Opciones Word**, incluida la casilla **«Añadir superíndice de grupo en Word (¹, ², ³…)»**) para obtener `<tu_archivo>_revisado.docx`.
+4. En **Modo Enfoque**, haz clic sobre cualquier palabra marcada (o sobre cualquier palabra normal) para iluminar sus parejas, **sustituirla o eliminarla** al instante (limpiando automáticamente espacios dobles y espacios junto a signos de puntuación) o ignorar falsos positivos antes de exportar.
+5. Activa **Editar texto** (o haz **doble clic** sobre cualquier palabra) para escribir directamente sobre el manuscrito, separar párrafos con `Enter` o unirlos con `Retroceso`, manteniendo sincronizados los resaltados y el formato original del `.docx`.
+6. Pulsa **Descargar Word** (y configura si quieres **Opciones Word**, incluida la casilla **«Añadir superíndice de grupo en Word (¹, ², ³…)»**) para obtener `<tu_archivo>_revisado.docx`, donde cada comentario de grupo se ancla en su **última aparición** para que permanezca intacto si borras la primera aparición al revisar de arriba abajo.
 
 ---
 
@@ -65,19 +66,22 @@ El repositorio incluye el flujo automático [`.github/workflows/deploy.yml`](.gi
 │   │   │   └── repetitionEngine.ts   # Tokenizador, segmentador de oraciones y agrupación unificada
 │   │   ├── docx/                     # Lectura, edición in-place y exportación OOXML (.docx)
 │   │   │   ├── xmlDom.ts             # Adaptador XML unificado (navegador y Node) y utilidades OOXML
+│   │   │   ├── textDiff.ts           # Diff mínimo por tokens y proyección de estilos en edición directa
 │   │   │   ├── docxParser.ts         # Lector de párrafos, estilos básicos y mapa exacto de caracteres
-│   │   │   ├── docxEditor.ts         # Edición directa de palabras en word/document.xml preservando formato
-│   │   │   └── docxExporter.ts       # Exportación: w:shd + w:u, 1 comentario por grupo y superíndices
+│   │   │   ├── docxEditor.ts         # Edición/eliminación inteligente, diff por párrafo y split/merge en XML
+│   │   │   └── docxExporter.ts       # Exportación: w:shd + w:u, 1 comentario en la última aparición y superíndices
 │   │   └── samples/
 │   │       └── sampleDocx.ts         # Generador en memoria del manuscrito .docx de ejemplo
 │   └── components/                   # Componentes de interfaz en español (React)
-│       ├── ControlBar.tsx            # Barra de archivo, ámbito, modo, Deshacer, Opciones Word y descarga
-│       ├── DocumentPreview.tsx       # Vista del manuscrito con Modo Enfoque y edición rápida en línea
+│       ├── ControlBar.tsx            # Barra de archivo, ámbito, modo, Editar texto, Deshacer, Opciones Word y descarga
+│       ├── DocumentPreview.tsx       # Vista del manuscrito, Modo Enfoque, barra rápida (sustituir/eliminar) y edición
+│       ├── EditableParagraph.tsx     # Párrafo editable in-place con preservación de cursor, tildes y split/merge
 │       ├── RepetitionSidebar.tsx     # Panel lateral de grupos activos, etiquetas e ignorados
 │       └── StopwordsModal.tsx        # Gestor de palabras vacías por categorías y personalizadas
 ├── tests/                            # Pruebas automatizadas centralizadas (Vitest)
 │   ├── docx/
-│   │   └── docxRoundtrip.test.ts     # Pruebas roundtrip OOXML (formato, comentarios y superíndices)
+│   │   ├── docxEditor.test.ts        # Pruebas de eliminación inteligente, diff por párrafo y división/unión de párrafos
+│   │   └── docxRoundtrip.test.ts     # Pruebas roundtrip OOXML (formato, comentarios en última aparición y superíndices)
 │   └── nlp/
 │       ├── lemmatizerEs.test.ts      # Pruebas de verbos irregulares, enclíticos y raíces
 │       ├── repetitionEngine.test.ts  # Pruebas de ámbitos, modo unificado y filtrado de stopwords

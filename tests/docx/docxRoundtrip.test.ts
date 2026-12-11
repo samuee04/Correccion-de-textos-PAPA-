@@ -347,7 +347,7 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     expect(childElements(caminRPr).map(getLocalName)).toContain('i');
     expect(getWAttr(findDirectChild(caminRPr, 'shd')!, 'fill')).toBe(expectedCaminFill);
 
-    // Verify EXACTLY 1 comment per group (not 1 per occurrence!), anchored only to the first occurrence
+    // Verify EXACTLY 1 comment per group (not 1 per occurrence!), anchored only to the LAST occurrence
     const commentsDom = parseXml(outCommentsXml);
     const commentNodes = getElementsByLocalName(commentsDom, 'comment');
     expect(commentNodes.length).toBe(1 + analysis.groups.length);
@@ -365,12 +365,12 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     expect(irComment.textContent).toContain('ir (Párrafo 2, pal.');
     expect(irComment.textContent).toContain('iba (Párrafo 2, pal.');
 
-    // Verify commentRangeStart..commentRangeEnd wraps strictly the first occurrence of each group
+    // Verify commentRangeStart..commentRangeEnd wraps strictly the LAST occurrence of each group
     const para2El = getElementsByLocalName(docDom, 'p')[1];
-    const wrappedFirstWords = newComments.map((c) =>
+    const wrappedLastWords = newComments.map((c) =>
       extractWrappedTextBetweenCommentMarkers(para2El, getWAttr(c, 'id')!)
     );
-    expect(wrappedFirstWords.sort()).toEqual(['caminaba', 'fui'].sort());
+    expect(wrappedLastWords.sort()).toEqual(['caminar', 'iba'].sort());
   });
 
   it('preserves 100% of complex .docx formatting (styles.xml, numbering.xml, headers, footers, footnotes, tables, w:pPr, w:sectPr, w14:* extensions, fragmented runs)', async () => {
@@ -471,7 +471,7 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     // Original underline style "single" is preserved while adding group color
     expect(getWAttr(findDirectChild(caRPr, 'u')!, 'val')).toBe('single');
 
-    // 5. Verify 1 comment per group, dynamic author names, positions, and exact first-occurrence wrapping
+    // 5. Verify 1 comment per group, dynamic author names, positions, and exact last-occurrence wrapping
     const outCommentsXml = await outZip.file('word/comments.xml')!.async('string');
     expect(outCommentsXml).not.toContain('Corrector de Repeticiones');
     const comments = getElementsByLocalName(parseXml(outCommentsXml), 'comment');
@@ -486,7 +486,27 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     const wrappedWords = comments.map((c) =>
       extractWrappedTextBetweenCommentMarkers(bodyPara2, getWAttr(c, 'id')!)
     );
-    expect(wrappedWords.sort()).toEqual(['casa', 'escribió', 'caminante'].sort());
+    expect(wrappedWords.sort()).toEqual(['casa', 'escribía', 'camino'].sort());
+
+    // Ensure the comment for "casa" is specifically anchored on the SECOND occurrence ("sobre otra casa")
+    const casaComment = comments.find((c) => getWAttr(c, 'author') === '«casa» (×2)')!;
+    const casaCommentId = getWAttr(casaComment, 'id')!;
+    let textBeforeCasaComment = '';
+    for (let i = 0; i < bodyPara2.childNodes.length; i++) {
+      const node = bodyPara2.childNodes[i];
+      if (node.nodeType === 1) {
+        const el = node as Element;
+        if (getLocalName(el) === 'commentRangeStart' && getWAttr(el, 'id') === casaCommentId) {
+          break;
+        }
+        if (getLocalName(el) === 'r') {
+          textBeforeCasaComment += findDirectChildren(el, 't')
+            .map((t) => t.textContent ?? '')
+            .join('');
+        }
+      }
+    }
+    expect(textBeforeCasaComment).toContain('sobre otra ');
   });
 
   it('edits bold and split-run words directly in .docx, recalculates repetitions, and preserves formatting on export', async () => {
@@ -618,6 +638,79 @@ describe('.docx OOXML roundtrip (colors, dynamic comments, inline editing & 100%
     const wrappedWords = comments.map((c) =>
       extractWrappedTextBetweenCommentMarkers(bodyPara2, getWAttr(c, 'id')!)
     );
-    expect(wrappedWords.sort()).toEqual(['casa', 'escribió', 'caminante'].sort());
+    expect(wrappedWords.sort()).toEqual(['casa', 'escribía', 'camino'].sort());
+  });
+
+  it('keeps repetition comments intact on the last occurrence when first occurrences are deleted top-to-bottom', async () => {
+    const inputBytes = await buildRichSpanishTestDocx();
+    const parsedInput = await parseDocxBytes('novela.docx', inputBytes);
+    const analysis = analyzeDocumentRepetitions(
+      parsedInput.paragraphs,
+      lemmatizer,
+      createAllCatalogStopwordsSet(),
+      {
+        scopeMode: 'paragraph',
+        sentenceWindow: 3,
+        wordWindow: 50,
+        minOccurrences: 2,
+        detectionMode: 'unified',
+        minWordLength: 2,
+      }
+    );
+
+    const exportedBytes = await exportAnnotatedDocx(parsedInput, analysis.groups, {
+      includeHighlights: true,
+      highlightStyle: 'shd',
+      includeComments: true,
+      includeGroupSuperscripts: false,
+    });
+
+    // Simulate a reviewer reading top-to-bottom in Word and deleting the first occurrence of each group
+    let reviewedDoc = await parseDocxBytes('novela_revisado.docx', exportedBytes);
+    const paraText1 = reviewedDoc.paragraphs[1].text;
+    const fuiIdx = paraText1.indexOf('fui');
+    reviewedDoc = await applyWordEditToDocx(reviewedDoc, {
+      paragraphIndex: 1,
+      charStart: fuiIdx,
+      charEnd: fuiIdx + 'fui'.length,
+      replacement: '',
+      cleanupSpacing: true,
+    });
+
+    const paraText2 = reviewedDoc.paragraphs[1].text;
+    const caminabaIdx = paraText2.indexOf('caminaba');
+    reviewedDoc = await applyWordEditToDocx(reviewedDoc, {
+      paragraphIndex: 1,
+      charStart: caminabaIdx,
+      charEnd: caminabaIdx + 'caminaba'.length,
+      replacement: '',
+      cleanupSpacing: true,
+    });
+
+    expect(reviewedDoc.paragraphs[1].text).toBe(
+      'Ayer al parque y tranquilo mientras pensaba en volver a caminar antes de ir a casa, porque siempre iba solo.'
+    );
+
+    const reviewedZip = await JSZip.loadAsync(reviewedDoc.rawBytes);
+    const reviewedDocDom = parseXml(await reviewedZip.file('word/document.xml')!.async('string'));
+    const reviewedCommentsDom = parseXml(
+      await reviewedZip.file('word/comments.xml')!.async('string')
+    );
+
+    const newComments = getElementsByLocalName(reviewedCommentsDom, 'comment').filter(
+      (c) => getWAttr(c, 'id') !== '0'
+    );
+    expect(newComments).toHaveLength(2);
+
+    const para2El = getElementsByLocalName(reviewedDocDom, 'p')[1];
+    const remainingCommentTargets = newComments.map((c) => {
+      const id = getWAttr(c, 'id')!;
+      const hasRef = getElementsByLocalName(para2El, 'commentReference').some(
+        (ref) => getWAttr(ref, 'id') === id
+      );
+      expect(hasRef).toBe(true);
+      return extractWrappedTextBetweenCommentMarkers(para2El, id);
+    });
+    expect(remainingCommentTargets.sort()).toEqual(['caminar', 'iba'].sort());
   });
 });
