@@ -1,4 +1,4 @@
-import { DocSegment } from '../../types';
+import { DocSegment, Occurrence } from '../../types';
 
 export interface TextPatch {
   start: number;
@@ -329,4 +329,67 @@ export function projectSegmentsToEditedText(
   }
 
   return mergeSegmentsList(working);
+}
+
+function patchTouchesOccurrence(patch: TextPatch, occ: Occurrence): boolean {
+  if (patch.start === patch.end) {
+    if (patch.start === occ.charEnd && /^\s/.test(patch.replacement)) {
+      return false;
+    }
+    if (patch.start === occ.charStart && /\s$/.test(patch.replacement)) {
+      return false;
+    }
+    return patch.start >= occ.charStart && patch.start <= occ.charEnd;
+  }
+  return patch.start <= occ.charEnd && patch.end >= occ.charStart;
+}
+
+/**
+ * Shifts or drops a paragraph's occurrences immediately as the user types (`liveText`)
+ * relative to the last analyzed text (`analyzedText`) so highlights stay locked on words
+ * and stale highlights on words currently being edited disappear until NLP re-runs.
+ */
+export function projectOccurrencesForLiveText(
+  occurrences: Occurrence[],
+  analyzedText: string,
+  liveText: string
+): Occurrence[] {
+  if (occurrences.length === 0 || analyzedText === liveText) {
+    return occurrences;
+  }
+
+  const patches = computeTextPatches(analyzedText, liveText);
+  if (patches.length === 0) {
+    return occurrences;
+  }
+
+  const projected: Occurrence[] = [];
+  for (const occ of occurrences) {
+    if (patches.some((p) => patchTouchesOccurrence(p, occ))) {
+      continue;
+    }
+
+    let delta = 0;
+    for (const p of patches) {
+      const isBefore =
+        p.end < occ.charStart ||
+        (p.end === occ.charStart &&
+          (p.start < p.end || (p.start === occ.charStart && /\s$/.test(p.replacement))));
+      if (isBefore) {
+        delta += p.replacement.length - (p.end - p.start);
+      }
+    }
+
+    if (delta === 0) {
+      projected.push(occ);
+    } else {
+      projected.push({
+        ...occ,
+        charStart: occ.charStart + delta,
+        charEnd: occ.charEnd + delta,
+      });
+    }
+  }
+
+  return projected;
 }

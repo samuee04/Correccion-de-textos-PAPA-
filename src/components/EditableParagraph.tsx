@@ -7,11 +7,7 @@ import {
   PendingCaretTarget,
   RepetitionGroup,
 } from '../types';
-import {
-  buildParagraphSlices,
-  PLAIN_WORD_REGEX,
-  SelectedPlainWord,
-} from './DocumentPreview';
+import { buildParagraphSlices } from './DocumentPreview';
 
 interface EditableParagraphProps {
   paragraph: DocParagraph;
@@ -20,7 +16,6 @@ interface EditableParagraphProps {
   focusMode: boolean;
   focusedGroupId: string | null;
   focusedOccId: string | null;
-  selectedPlainWord: SelectedPlainWord | null;
   pendingCaret: PendingCaretTarget | null;
   onConsumePendingCaret: () => void;
   onDraftChange: (paragraphIndex: number, nextText: string) => void;
@@ -41,7 +36,6 @@ interface EditableParagraphProps {
   ) => void;
   onNavigateParagraphEdge: (targetParagraphIndex: number, edge: 'start' | 'end') => void;
   onClickOccurrence: (groupId: string, occIdxInGroup: number) => void;
-  onClickPlainWord: (word: SelectedPlainWord) => void;
 }
 
 function readPlainTextFromElement(el: HTMLElement): string {
@@ -59,6 +53,17 @@ function readPlainTextFromElement(el: HTMLElement): string {
   };
   walk(el);
   return out;
+}
+
+function readPlainTextFromNode(node: Node): number {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return (node.nodeValue ?? '').length;
+  }
+  let len = 0;
+  for (let i = 0; i < node.childNodes.length; i++) {
+    len += readPlainTextFromNode(node.childNodes[i]);
+  }
+  return len;
 }
 
 function getOffsetInElement(
@@ -100,17 +105,6 @@ function getOffsetInElement(
 
   walk(root);
   return total;
-}
-
-function readPlainTextFromNode(node: Node): number {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return (node.nodeValue ?? '').length;
-  }
-  let len = 0;
-  for (let i = 0; i < node.childNodes.length; i++) {
-    len += readPlainTextFromNode(node.childNodes[i]);
-  }
-  return len;
 }
 
 function saveSelectionOffsets(
@@ -194,6 +188,18 @@ function createStyledTextNode(text: string, style: DocRunStyle): Node {
   return node;
 }
 
+function buildHighlightSignature(
+  occurrences: Occurrence[],
+  focusMode: boolean,
+  focusedGroupId: string | null,
+  focusedOccId: string | null
+): string {
+  const occSig = occurrences
+    .map((o) => `${o.id}@${o.charStart}-${o.charEnd}:${o.groupId}`)
+    .join('|');
+  return `${focusMode ? 1 : 0}::${focusedGroupId ?? ''}::${focusedOccId ?? ''}::${occSig}`;
+}
+
 export const EditableParagraph: React.FC<EditableParagraphProps> = ({
   paragraph,
   occurrences,
@@ -201,7 +207,6 @@ export const EditableParagraph: React.FC<EditableParagraphProps> = ({
   focusMode,
   focusedGroupId,
   focusedOccId,
-  selectedPlainWord,
   pendingCaret,
   onConsumePendingCaret,
   onDraftChange,
@@ -212,21 +217,32 @@ export const EditableParagraph: React.FC<EditableParagraphProps> = ({
   onPasteMultiLine,
   onNavigateParagraphEdge,
   onClickOccurrence,
-  onClickPlainWord,
 }) => {
   const elRef = useRef<HTMLElement | null>(null);
   const isComposingRef = useRef(false);
-
-  const selectedInThisPara =
-    selectedPlainWord && selectedPlainWord.paragraphIndex === paragraph.index
-      ? selectedPlainWord
-      : null;
+  const lastHighlightSigRef = useRef<string>('');
 
   useLayoutEffect(() => {
     const el = elRef.current;
     if (!el || isComposingRef.current) return;
 
+    const highlightSig = buildHighlightSignature(
+      occurrences,
+      focusMode,
+      focusedGroupId,
+      focusedOccId
+    );
     const isFocusedElement = document.activeElement === el;
+    const currentDomText = readPlainTextFromElement(el);
+
+    if (
+      isFocusedElement &&
+      currentDomText === paragraph.text &&
+      highlightSig === lastHighlightSigRef.current
+    ) {
+      return;
+    }
+
     const savedSel = isFocusedElement ? saveSelectionOffsets(el) : null;
 
     const fragment = document.createDocumentFragment();
@@ -239,41 +255,7 @@ export const EditableParagraph: React.FC<EditableParagraphProps> = ({
       for (const slice of slices) {
         const occ = slice.occurrence;
         if (!occ) {
-          if (
-            selectedInThisPara &&
-            selectedInThisPara.charEnd > slice.charStart &&
-            selectedInThisPara.charStart < slice.charEnd
-          ) {
-            const localSelStart = Math.max(
-              0,
-              selectedInThisPara.charStart - slice.charStart
-            );
-            const localSelEnd = Math.min(
-              slice.text.length,
-              selectedInThisPara.charEnd - slice.charStart
-            );
-            if (localSelStart > 0) {
-              fragment.appendChild(
-                createStyledTextNode(slice.text.slice(0, localSelStart), slice.style)
-              );
-            }
-            const selSpan = document.createElement('span');
-            selSpan.className = 'editable-word editable-word-selected';
-            selSpan.appendChild(
-              createStyledTextNode(
-                slice.text.slice(localSelStart, localSelEnd),
-                slice.style
-              )
-            );
-            fragment.appendChild(selSpan);
-            if (localSelEnd < slice.text.length) {
-              fragment.appendChild(
-                createStyledTextNode(slice.text.slice(localSelEnd), slice.style)
-              );
-            }
-          } else {
-            fragment.appendChild(createStyledTextNode(slice.text, slice.style));
-          }
+          fragment.appendChild(createStyledTextNode(slice.text, slice.style));
           continue;
         }
 
@@ -321,6 +303,7 @@ export const EditableParagraph: React.FC<EditableParagraphProps> = ({
     }
 
     el.replaceChildren(fragment);
+    lastHighlightSigRef.current = highlightSig;
 
     if (isFocusedElement && savedSel) {
       const clampedStart = Math.min(savedSel.start, paragraph.text.length);
@@ -334,7 +317,6 @@ export const EditableParagraph: React.FC<EditableParagraphProps> = ({
     focusMode,
     focusedGroupId,
     focusedOccId,
-    selectedInThisPara,
   ]);
 
   useEffect(() => {
@@ -456,13 +438,12 @@ export const EditableParagraph: React.FC<EditableParagraphProps> = ({
       currentText.slice(0, sel.start) + normalized + currentText.slice(sel.end);
     const nextCaret = sel.start + normalized.length;
     el.textContent = nextText;
+    lastHighlightSigRef.current = '';
     restoreSelectionOffsets(el, nextCaret, nextCaret);
     onDraftChange(paragraph.index, nextText);
   };
 
   const handleClick = (e: React.MouseEvent<HTMLElement>) => {
-    const el = elRef.current;
-    if (!el) return;
     const winSel = window.getSelection();
     if (winSel && !winSel.isCollapsed) return;
 
@@ -473,27 +454,6 @@ export const EditableParagraph: React.FC<EditableParagraphProps> = ({
       const occIdx = Number(occEl.dataset.occIdx ?? '0');
       if (groupId) {
         onClickOccurrence(groupId, Number.isFinite(occIdx) ? occIdx : 0);
-        return;
-      }
-    }
-
-    const sel = saveSelectionOffsets(el);
-    if (!sel || sel.start !== sel.end) return;
-
-    const currentText = readPlainTextFromElement(el);
-    PLAIN_WORD_REGEX.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = PLAIN_WORD_REGEX.exec(currentText)) !== null) {
-      const wStart = match.index;
-      const wEnd = wStart + match[0].length;
-      if (sel.start >= wStart && sel.start <= wEnd) {
-        onClickPlainWord({
-          paragraphIndex: paragraph.index,
-          charStart: wStart,
-          charEnd: wEnd,
-          surface: match[0],
-        });
-        return;
       }
     }
   };

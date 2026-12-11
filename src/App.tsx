@@ -28,7 +28,10 @@ import {
   splitParagraphInDocx,
 } from './core/docx/docxEditor';
 import { parseDocxBytes } from './core/docx/docxParser';
-import { projectSegmentsToEditedText } from './core/docx/textDiff';
+import {
+  projectOccurrencesForLiveText,
+  projectSegmentsToEditedText,
+} from './core/docx/textDiff';
 import {
   buildRevisedFileName,
   downloadUint8ArrayAsFile,
@@ -238,6 +241,69 @@ export function App() {
     }
     return { activeGroups: active, ignoredGroups: ignored };
   }, [analysis, ignoredGroupIds, ignoredKeys]);
+
+  const displayActiveGroups = useMemo(() => {
+    const draftKeys = Object.keys(draftParagraphTexts);
+    if (draftKeys.length === 0 || activeGroups.length === 0) {
+      return activeGroups;
+    }
+
+    const dirtyParagraphs = new Set<number>();
+    for (const key of draftKeys) {
+      const idx = Number(key);
+      const draftText = draftParagraphTexts[idx];
+      const analyzedText = effectiveParagraphs[idx]?.text;
+      if (draftText !== undefined && analyzedText !== undefined && draftText !== analyzedText) {
+        dirtyParagraphs.add(idx);
+      }
+    }
+    if (dirtyParagraphs.size === 0) {
+      return activeGroups;
+    }
+
+    return activeGroups.map((group) => {
+      const hasDirtyOcc = group.occurrences.some((occ) =>
+        dirtyParagraphs.has(occ.paragraphIndex)
+      );
+      if (!hasDirtyOcc) return group;
+
+      const byPara = new Map<number, typeof group.occurrences>();
+      for (const occ of group.occurrences) {
+        let list = byPara.get(occ.paragraphIndex);
+        if (!list) {
+          list = [];
+          byPara.set(occ.paragraphIndex, list);
+        }
+        list.push(occ);
+      }
+
+      const nextOccurrences: typeof group.occurrences = [];
+      for (const [pIdx, paraOccs] of byPara.entries()) {
+        if (!dirtyParagraphs.has(pIdx)) {
+          nextOccurrences.push(...paraOccs);
+        } else {
+          nextOccurrences.push(
+            ...projectOccurrencesForLiveText(
+              paraOccs,
+              effectiveParagraphs[pIdx].text,
+              draftParagraphTexts[pIdx]
+            )
+          );
+        }
+      }
+
+      nextOccurrences.sort((a, b) =>
+        a.paragraphIndex !== b.paragraphIndex
+          ? a.paragraphIndex - b.paragraphIndex
+          : a.charStart - b.charStart
+      );
+
+      return {
+        ...group,
+        occurrences: nextOccurrences,
+      };
+    });
+  }, [activeGroups, draftParagraphTexts, effectiveParagraphs]);
 
   const scrollToOccurrence = useCallback((occId: string) => {
     requestAnimationFrame(() => {
@@ -889,7 +955,7 @@ export function App() {
         <main className="workspace-grid">
           <DocumentPreview
             paragraphs={displayParagraphs}
-            activeGroups={activeGroups}
+            activeGroups={displayActiveGroups}
             focusMode={focusMode}
             editMode={editMode}
             onToggleEditMode={() => void handleToggleEditMode()}

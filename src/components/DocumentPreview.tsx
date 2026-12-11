@@ -176,6 +176,13 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
       ? focusedGroup.occurrences[activeOccurrenceIndex]
       : null;
 
+  // Clear any plain-word quick edit banner when entering edit mode
+  useEffect(() => {
+    if (editMode) {
+      setSelectedPlainWord(null);
+    }
+  }, [editMode]);
+
   // Keep draft synced with whichever occurrence or plain word is currently selected
   useEffect(() => {
     if (activeOccurrence) {
@@ -359,8 +366,8 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
           <div className="edit-mode-banner-text">
             <PenLine size={15} />
             <span>
-              <strong>Edición directa activa:</strong> escribe libremente, pulsa <kbd>Enter</kbd>{' '}
-              para separar párrafos o haz clic en una palabra para sustituirla o eliminarla.
+              <strong>Edición directa activa:</strong> escribe libremente o pulsa <kbd>Enter</kbd>{' '}
+              para separar párrafos; los resaltados se actualizan solos mientras escribes.
             </span>
           </div>
           <div className="edit-mode-banner-actions">
@@ -550,10 +557,12 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
                 focusMode={focusMode}
                 focusedGroupId={focusedGroupId}
                 focusedOccId={focusedOccId}
-                selectedPlainWord={selectedPlainWord}
                 pendingCaret={pendingCaret}
                 onConsumePendingCaret={onConsumePendingCaret}
-                onDraftChange={onDraftChange}
+                onDraftChange={(idx, nextText) => {
+                  setSelectedPlainWord(null);
+                  onDraftChange(idx, nextText);
+                }}
                 onCommitParagraph={onCommitParagraph}
                 onSplitParagraph={onSplitParagraph}
                 onMergeWithPrevious={onMergeWithPrevious}
@@ -563,11 +572,6 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
                 onClickOccurrence={(groupId, occIdx) => {
                   setSelectedPlainWord(null);
                   onSelectGroup(groupId, occIdx, false);
-                }}
-                onClickPlainWord={(word) => {
-                  onClearFocus();
-                  setSelectedPlainWord(word);
-                  setEditDraft(word.surface);
                 }}
               />
             );

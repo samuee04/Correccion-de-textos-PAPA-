@@ -10,7 +10,11 @@ import {
   splitParagraphInDocx,
 } from '../../src/core/docx/docxEditor';
 import { parseDocxBytes } from '../../src/core/docx/docxParser';
-import { computeTextPatches, projectSegmentsToEditedText } from '../../src/core/docx/textDiff';
+import {
+  computeTextPatches,
+  projectOccurrencesForLiveText,
+  projectSegmentsToEditedText,
+} from '../../src/core/docx/textDiff';
 import {
   childElements,
   findDirectChild,
@@ -131,6 +135,68 @@ describe('textDiff & direct paragraph editing in .docx', () => {
     expect(projected.map((s) => s.text).join('')).toBe(newText);
     const boldCasa = projected.find((s) => s.text === 'casa');
     expect(boldCasa?.style.bold).toBe(true);
+  });
+
+  it('shifts subsequent occurrences and drops touched occurrences during live typing', () => {
+    const analyzedText = 'Prefiero ir sin prisas y contemplar la luz sobre el agua.';
+    const occs = [
+      {
+        id: 'occ-ir',
+        paragraphIndex: 0,
+        charStart: analyzedText.indexOf('ir'),
+        charEnd: analyzedText.indexOf('ir') + 2,
+        surface: 'ir',
+        normalized: 'ir',
+        lemma: 'ir',
+        root: 'ir',
+        wordIndex: 1,
+        sentenceIndex: 0,
+        groupId: 'g-ir',
+      },
+      {
+        id: 'occ-contemplar',
+        paragraphIndex: 0,
+        charStart: analyzedText.indexOf('contemplar'),
+        charEnd: analyzedText.indexOf('contemplar') + 'contemplar'.length,
+        surface: 'contemplar',
+        normalized: 'contemplar',
+        lemma: 'contemplar',
+        root: 'contempl',
+        wordIndex: 5,
+        sentenceIndex: 0,
+        groupId: 'g-contemplar',
+      },
+      {
+        id: 'occ-la',
+        paragraphIndex: 0,
+        charStart: analyzedText.indexOf('la '),
+        charEnd: analyzedText.indexOf('la ') + 2,
+        surface: 'la',
+        normalized: 'la',
+        lemma: 'el',
+        root: 'la',
+        wordIndex: 6,
+        sentenceIndex: 0,
+        groupId: 'g-la',
+      },
+    ];
+
+    // User types "contemplación " inside/before "contemplar"
+    const liveText = 'Prefiero ir sin prisas y contemplación ontemplar la luz sobre el agua.';
+    const projected = projectOccurrencesForLiveText(occs, analyzedText, liveText);
+
+    // "ir" before the edit stays untouched
+    const ir = projected.find((o) => o.id === 'occ-ir');
+    expect(ir?.charStart).toBe(analyzedText.indexOf('ir'));
+    expect(ir?.charEnd).toBe(analyzedText.indexOf('ir') + 2);
+
+    // "contemplar" was edited -> dropped cleanly until NLP re-analyzes
+    expect(projected.find((o) => o.id === 'occ-contemplar')).toBeUndefined();
+
+    // "la" after the edit shifts accurately to match "la" in liveText
+    const la = projected.find((o) => o.id === 'occ-la')!;
+    expect(la).toBeDefined();
+    expect(liveText.slice(la.charStart, la.charEnd)).toBe('la');
   });
 
   it('normalizes typed non-breaking spaces without touching untouched NBSPs elsewhere', () => {
